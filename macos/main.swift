@@ -294,6 +294,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var isHiddenPet = false
     var isAutoHiddenForFullscreen = false
     var isWiggleMode = false
+    var isBarMode = false
     var isInFullscreen = false
     var isDragging = false
     var dragStartedFree = false
@@ -762,10 +763,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         cocktailMenuItem.submenu = buildCocktailSubmenu()
         menu.addItem(cocktailMenuItem)
 
-        let rouletteItem = NSMenuItem(title: "🎲 轮盘拼酒小酒局", action: #selector(openRouletteWindow), keyEquivalent: "")
-        rouletteItem.target = self
-        menu.addItem(rouletteItem)
-
         let galleryItem = NSMenuItem(title: "🖼️ 63张表情图鉴 & 成就", action: #selector(openGalleryWindow), keyEquivalent: "")
         galleryItem.target = self
         menu.addItem(galleryItem)
@@ -934,6 +931,35 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                     self.updatePanelLevel()
                     self.updateWindowPosition(force: true)
                 }
+            }
+        case "setBarMode":
+            if let active = body["active"] as? Bool {
+                if self.isBarMode != active {
+                    self.isBarMode = active
+                    if !active {
+                        self.panel.allowKeyInput = false
+                    }
+                    self.updatePanelLevel()
+                    self.updateWindowPosition(force: true)
+                    if active {
+                        self.panel.ignoresMouseEvents = false
+                        self.panel.orderFrontRegardless()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
+                            self?.webView.evaluateJavaScript("window.__fanBarReady && window.__fanBarReady();", completionHandler: nil)
+                        }
+                    }
+                } else if active {
+                    self.webView.evaluateJavaScript("window.__fanBarReady && window.__fanBarReady();", completionHandler: nil)
+                }
+            }
+        case "barInputFocus":
+            let focused = (body["focused"] as? Bool) ?? false
+            self.panel.allowKeyInput = focused
+            if focused {
+                self.panel.ignoresMouseEvents = false
+                self.panel.orderFrontRegardless()
+                NSApp.activate(ignoringOtherApps: true)
+                self.panel.makeKey()
             }
         case "setMode":
             if let raw = body["mode"] as? String, let mode = AnchorMode(rawValue: raw) {
@@ -1431,6 +1457,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             if !panel.ignoresMouseEvents {
                 panel.ignoresMouseEvents = true
             }
+        } else if isBarMode {
+            // Keep the entire compact bar stage seamlessly interactive (zero hover/click flicker across gaps!)
+            if panel.ignoresMouseEvents {
+                panel.ignoresMouseEvents = false
+            }
         } else {
             var hit = false
             for r in hitRects {
@@ -1618,7 +1649,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     func updatePanelLevel() {
-        if isWiggleMode || isInFullscreen {
+        if isWiggleMode || isBarMode || isInFullscreen {
             panel.level = .statusBar
         } else {
             panel.level = .floating
@@ -1769,6 +1800,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             scheduleFrame(target, force: force)
             setEffectiveMode("wiggle_break", hasSupport: true, surface: "window_inner_bottom")
+            return
+        }
+
+        // In-overlay Pandemonium Bar Counter mode (live floating drinking roulette right in front of Fan Soule!)
+        if isBarMode {
+            setAutoHiddenForFullscreen(false)
+            isInFullscreen = ctx.isNativeFullscreen
+            updatePanelLevel()
+            let bounds = ctx.isNativeFullscreen ? activeScreen.frame : activeScreen.visibleFrame
+            let barW = min(round(620 * max(0.92, min(1.15, scaleFactor))), bounds.width - 20)
+            let barH = min(round(500 * max(0.92, min(1.15, scaleFactor))), bounds.height - 20)
+            let x = round(bounds.midX - barW * 0.5)
+            let y = round(bounds.minY + 12)
+            let target = NSRect(x: x, y: y, width: barW, height: barH)
+            scheduleFrame(target, force: force)
+            setEffectiveMode("bar_table", hasSupport: true, surface: "bar_counter")
             return
         }
 
@@ -2180,7 +2227,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let barRoot = NSMenuItem(title: "🍸 万魔殿特调酒单", action: nil, keyEquivalent: "")
         barRoot.submenu = buildCocktailSubmenu()
         menu.addItem(barRoot)
-        menu.addItem(addItem("🎲 轮盘拼酒小酒局", #selector(openRouletteWindow)))
         menu.addItem(addItem("🖼️ 63张表情图鉴 & 成就", #selector(openGalleryWindow)))
         menu.addItem(.separator())
 
@@ -2319,46 +2365,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     @objc func openRouletteWindow() {
-        if let win = rouletteWindow {
-            let url = daemonURL.appendingPathComponent("roulette.html")
-            var req = URLRequest(url: url)
-            req.cachePolicy = .reloadIgnoringLocalCacheData
-            rouletteWebView?.load(req)
-            win.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
+        if isHiddenPet {
+            toggleHide()
         }
-
-        let rect = NSRect(x: 0, y: 0, width: 480, height: 690)
-        let win = NSWindow(
-            contentRect: rect,
-            styleMask: [.titled, .closable, .miniaturizable],
-            backing: .buffered,
-            defer: false
-        )
-        win.title = "🎲 万魔殿轮盘拼酒 · 梵醺儿"
-        win.isReleasedWhenClosed = false
-        win.appearance = NSAppearance(named: .darkAqua)
-        win.backgroundColor = NSColor(red: 0.11, green: 0.08, blue: 0.16, alpha: 1.0)
-        win.center()
-
-        let cfg = WKWebViewConfiguration()
-        cfg.userContentController.add(self, name: "fanBridge")
-        let wv = WKWebView(frame: rect, configuration: cfg)
-        wv.autoresizingMask = [.width, .height]
-        wv.setValue(false, forKey: "drawsBackground")
-
-        let url = daemonURL.appendingPathComponent("roulette.html")
-        var req = URLRequest(url: url)
-        req.cachePolicy = .reloadIgnoringLocalCacheData
-        wv.load(req)
-
-        win.contentView = wv
-        rouletteWindow = win
-        rouletteWebView = wv
-
-        win.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        if isAutoHiddenForFullscreen {
+            setAutoHiddenForFullscreen(false)
+        }
+        panel.orderFrontRegardless()
+        webView.evaluateJavaScript("window.__fanOpenBar && window.__fanOpenBar();", completionHandler: nil)
     }
 
     @objc func openGalleryWindow() {

@@ -119,7 +119,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   musicEnabled: true,
   musicGrooveIntensity: 1.0,
   musicIdleGifs: ["fan_26.gif", "fan_38.gif"],
-  musicHypeGifs: ["fan_28.gif", "fan_50.gif", "fan_48.gif"],
+  musicHypeGifs: ["fan_26.gif", "fan_28.gif", "fan_50.gif", "fan_48.gif"],
   appSceneSync: true,
   magpieEnabled: true,
   llmEnabled: true,
@@ -2916,10 +2916,10 @@ const server = Bun.serve({
           { gif: "fan_46.gif", name: "迷糊微脸红（抒情）" }
         ],
         musicHypeChoices: [
+          { gif: "fan_26.gif", name: "闭眼开心点头（必选·衔接锚点）" },
           { gif: "fan_28.gif", name: "张嘴兴奋跟唱（推荐）" },
-          { gif: "fan_50.gif", name: "双拳挥舞打 Call（推荐）" },
+          { gif: "fan_50.gif", name: "双拳左右打 Call（推荐）" },
           { gif: "fan_48.gif", name: "笑眼元气大笑（推荐）" },
-          { gif: "fan_26.gif", name: "闭眼开心点头（温和）" },
           { gif: "fan_34.gif", name: "明亮睁眼元气" },
           { gif: "fan_01.gif", name: "张臂狂笑炸场（重燃）" }
         ]

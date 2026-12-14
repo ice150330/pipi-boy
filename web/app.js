@@ -49,6 +49,53 @@
   const btnWiggleDrink = $("btn-wiggle-drink");
   const btnWiggleSnooze = $("btn-wiggle-snooze");
 
+  // In-overlay Pandemonium Bar Counter elements
+  const hudEl = $("hud");
+  const btnHudBar = $("btn-hud-bar");
+  const barStage = $("bar-stage");
+  const btnBarTabDuel = $("btn-bar-tab-duel");
+  const btnBarTabDecide = $("btn-bar-tab-decide");
+  const barCareerBadge = $("bar-career-badge");
+  const btnBarGallery = $("btn-bar-gallery");
+  const btnBarClose = $("btn-bar-close");
+  const barSpeechText = $("bar-speech-text");
+  const barWingLeft = $("bar-wing-left");
+  const barWingRight = $("bar-wing-right");
+  const barUserTurn = $("bar-user-turn");
+  const barPetTurn = $("bar-pet-turn");
+  const barUserHp = $("bar-user-hp");
+  const barPetHp = $("bar-pet-hp");
+  const barUserItems = $("bar-user-items");
+  const barBacVal = $("bar-bac-val");
+  const barBacFill = $("bar-bac-fill");
+  const barPetItemsBadge = $("bar-pet-items-badge");
+  const barPetSprite = $("bar-pet-sprite");
+  const barTossFx = $("bar-toss-fx");
+  const barParticles = $("bar-particles");
+  const barDuelView = $("bar-duel-view");
+  const barDecideView = $("bar-decide-view");
+  const barRoundLabel = $("bar-round-label");
+  const barCntLive = $("bar-cnt-live");
+  const barCntBlank = $("bar-cnt-blank");
+  const barCupsRow = $("bar-cups-row");
+  const barStartWrap = $("bar-start-wrap");
+  const btnBarStart = $("btn-bar-start");
+  const barActionWrap = $("bar-action-wrap");
+  const btnBarSelf = $("btn-bar-self");
+  const btnBarPet = $("btn-bar-pet");
+  const barOutcome = $("bar-outcome");
+  const barWheelSvg = $("bar-wheel-svg");
+  const barDecOptions = $("bar-dec-options");
+  const btnBarSpin = $("btn-bar-spin");
+  const barDecVerdict = $("bar-dec-verdict");
+
+  let barOpen = false;
+  let barMatch = null;
+  let barBusy = false;
+  let barLastRound = 0;
+  let barWheelAngle = 0;
+  let barTossTimer = null;
+
   const STATE_LABELS = {
     peek: "偷窥中",
     idle_sober: "清醒监工",
@@ -242,6 +289,12 @@
     audioSwayPhase: 0,
     audioHypeUntil: 0,
     audioHypeGif: null,
+    musicStage: "anchor",    // "anchor" | "bridge" | "hype"
+    musicStageUntil: 0,
+    musicPhraseIdx: 0,
+    musicNextFlipAt: 0,
+    musicNextSwapAt: 0,
+    musicPendingBeat: false,
     lastBeatImpulseAt: 0,
     lastAudioParticleAt: 0,
 
@@ -494,6 +547,10 @@
         life.audioLive = false;
         life.audioEnergySmooth = 0;
         life.audioHypeGif = null;
+        life.musicStage = "anchor";
+        life.musicStageUntil = 0;
+        life.musicPhraseIdx = 0;
+        life.musicPendingBeat = false;
         document.body.classList.remove("audio-live");
         document.documentElement.style.setProperty("--audio-glow", "0");
       }
@@ -646,10 +703,20 @@
     reportHitRects(true);
   }
 
-  const DEFAULT_MUSIC_HYPE_GIFS = ["fan_28.gif", "fan_50.gif", "fan_48.gif"];
+  const DEFAULT_MUSIC_IDLE_GIFS = ["fan_26.gif", "fan_38.gif"];
+  const DEFAULT_MUSIC_HYPE_GIFS = ["fan_26.gif", "fan_28.gif", "fan_50.gif", "fan_48.gif"];
+  function getMusicIdlePool() {
+    const pool = state.settings?.musicIdleGifs;
+    return Array.isArray(pool) && pool.length > 0 ? pool : DEFAULT_MUSIC_IDLE_GIFS;
+  }
   function getMusicHypePool() {
     const pool = state.settings?.musicHypeGifs;
     return Array.isArray(pool) && pool.length > 0 ? pool : DEFAULT_MUSIC_HYPE_GIFS;
+  }
+  function getMusicAnchorGif() {
+    const idle = getMusicIdlePool();
+    if (idle.includes("fan_26.gif")) return "fan_26.gif";
+    return idle[0] || "fan_26.gif";
   }
   const eqSpans = musicPill ? Array.from(musicPill.querySelectorAll(".eq-bars span")) : [];
 
@@ -675,30 +742,130 @@
     const grooveScale = Number(state.settings?.musicGrooveIntensity ?? 1.0);
     if (!state.music?.playing || grooveScale <= 0.01 || life.dragging || state.wiggleActive) return;
 
-    // Real bass kick -> physical spring bounce & squash-stretch!
-    if (life.audioBeat >= 0.36 && now - life.lastBeatImpulseAt >= 200) {
+    // Real bass kick -> smooth downbeat spring bounce (throttled to ~2/sec so she never looks jittery!)
+    if (life.audioBeat >= 0.44 && now - life.lastBeatImpulseAt >= 460) {
       life.lastBeatImpulseAt = now;
-      const punch = life.audioBeat * Math.min(1.4, grooveScale);
-      const sideDamp = isSideWallMode() ? 0.55 : 1.0;
-      phys.y.impulse((-38 - 64 * punch) * sideDamp);
-      phys.sx.val = Math.min(1.16, phys.sx.val + 0.075 * punch * sideDamp);
-      phys.sy.val = Math.max(0.86, phys.sy.val - 0.055 * punch * sideDamp);
-      phys.rot.impulse((Math.sin(life.audioSwayPhase) >= 0 ? 1 : -1) * 42 * punch * sideDamp);
+      life.musicPendingBeat = true;
+      const punch = life.audioBeat * Math.min(1.25, grooveScale);
+      const sideDamp = isSideWallMode() ? 0.5 : 1.0;
+      phys.y.impulse((-22 - 34 * punch) * sideDamp);
+      phys.sx.val = Math.min(1.11, phys.sx.val + 0.045 * punch * sideDamp);
+      phys.sy.val = Math.max(0.90, phys.sy.val - 0.035 * punch * sideDamp);
+      phys.rot.impulse((Math.sin(life.audioSwayPhase) >= 0 ? 1 : -1) * 18 * punch * sideDamp);
     }
 
     // Chorus / heavy beat drop -> music/fire particle burst!
-    if ((life.audioBeat >= 0.68 || (life.audioLevel >= 0.72 && life.audioBass >= 0.62)) && now - life.lastAudioParticleAt >= 780) {
+    if ((life.audioBeat >= 0.72 || (life.audioLevel >= 0.76 && life.audioBass >= 0.66)) && now - life.lastAudioParticleAt >= 1350) {
       life.lastAudioParticleAt = now;
-      const icons = life.audioLevel >= 0.72 ? ["🔥", "🎵", "✨", "🎶"] : ["🎵", "🎶", "✨"];
-      spawnParticles(icons, life.audioLevel >= 0.75 ? 3 : 2);
+      const icons = life.audioLevel >= 0.76 ? ["🔥", "🎵", "✨", "🎶"] : ["🎵", "🎶", "✨"];
+      spawnParticles(icons, 2);
     }
   };
 
-  function setMusicHypeGif(gifName) {
-    if (life.audioHypeGif === gifName) return;
+  function setMusicHypeGif(gifName, opts = {}) {
+    const changed = life.audioHypeGif !== gifName;
     life.audioHypeGif = gifName;
     if (activeDragGif || activeCrawlGif) return;
-    applySprite(gifName || state.gif || "fan_33.gif");
+    if (changed || opts.forceRestart) {
+      applySprite(gifName || state.gif || "fan_33.gif", opts.forceRestart ? Date.now() : null);
+      if (opts.squash !== false) {
+        const dir = opts.flipSide ? -phys.facing.target : phys.facing.target;
+        triggerSquash(1.08, 0.93, -34, dir * 18);
+      }
+    }
+    if (opts.flipSide && !isSideWallMode() && !life.isHovered) {
+      phys.facing.target = phys.facing.target >= 0 ? -1 : 1;
+    }
+  }
+
+  // BV12yyNzXE5w-inspired graduated phrase choreography (relaxed, musical 8-beat phrasing):
+  // Anchor (fan_26) -> Finger-Gun Bridge (fan_18/19, 680ms) -> Mirrored Chorus Pump (fan_50/28/48) -> Anchor Reset!
+  function stepMusicChoreography(now, energy, onBeat, sideMode, drunkTier) {
+    const canSwap = state.mood.startsWith("music_") && !activeDragGif && !activeCrawlGif;
+    if (!canSwap) {
+      if (life.audioHypeGif) {
+        life.musicStage = "anchor";
+        setMusicHypeGif(null, { squash: false });
+      }
+      return;
+    }
+
+    const idlePool = getMusicIdlePool();
+    const hypePool = getMusicHypePool();
+    const anchorGif = getMusicAnchorGif();
+    const activeHypeOnly = hypePool.filter((g) => g !== anchorGif);
+    const dynamicHypeList = activeHypeOnly.length > 0 ? activeHypeOnly : hypePool;
+
+    // 1. Finish Finger-Gun transition bridge (680ms) right into Hype Chorus!
+    if (life.musicStage === "bridge") {
+      if (now >= life.musicStageUntil) {
+        life.musicStage = "hype";
+        life.musicStageUntil = now + 6200;
+        life.musicNextSwapAt = now + 6800;
+        life.musicNextFlipAt = now + 3800;
+        const firstHype = dynamicHypeList[life.musicPhraseIdx % dynamicHypeList.length];
+        life.musicPhraseIdx += 1;
+        setMusicHypeGif(firstHype, { flipSide: true });
+      }
+      return;
+    }
+
+    // 2. Escalate from Anchor/Verse into Chorus via Finger-Gun Bridge on a beat!
+    if (life.musicStage === "anchor") {
+      if (energy >= 0.54 && onBeat) {
+        life.musicStage = "bridge";
+        life.musicStageUntil = now + 680;
+        const bridgeGif = (drunkTier === "drunk" || drunkTier === "lifewater") ? "fan_19.gif" : "fan_18.gif";
+        setMusicHypeGif(bridgeGif, { forceRestart: true, flipSide: false });
+        return;
+      }
+      // Calm verse: keep fan_26 anchor & gently alternate across user's musicIdleGifs on long phrases
+      if (!life.audioHypeGif || !idlePool.includes(life.audioHypeGif)) {
+        setMusicHypeGif(anchorGif, { squash: false });
+        life.musicNextSwapAt = now + 9500;
+      } else if (idlePool.length > 1 && onBeat && now >= life.musicNextSwapAt) {
+        const nextIdle = idlePool[life.musicPhraseIdx % idlePool.length];
+        life.musicPhraseIdx += 1;
+        life.musicNextSwapAt = now + 9000;
+        setMusicHypeGif(nextIdle, { flipSide: false });
+      }
+      return;
+    }
+
+    // 3. Hype Chorus stage: smooth pendulum mirroring + relaxed phrase cycling with anchor bridges!
+    if (life.musicStage === "hype") {
+      if (energy >= 0.48) {
+        life.musicStageUntil = Math.max(life.musicStageUntil, now + 4500);
+      }
+      // Cool down cleanly on a beat back into fan_26 anchor!
+      if (energy < 0.36 && now >= life.musicStageUntil && onBeat) {
+        life.musicStage = "anchor";
+        life.musicNextSwapAt = now + 8500;
+        setMusicHypeGif(anchorGif, { flipSide: false });
+        return;
+      }
+
+      // Smooth left <-> right mirror on musical 8-beat sub-phrases (3.6s ~ 4.8s)
+      if (!sideMode && !life.isHovered && onBeat && now >= life.musicNextFlipAt) {
+        life.musicNextFlipAt = now + (energy >= 0.74 ? 3600 : 4600);
+        phys.facing.target = phys.facing.target >= 0 ? -1 : 1;
+        triggerSquash(1.07, 0.94, -28, phys.facing.target * 16);
+      }
+
+      // Advance choreography pose on musical phrase boundary (~7s, inserting anchor fan_26 every 3rd step!)
+      if (onBeat && now >= life.musicNextSwapAt) {
+        life.musicNextSwapAt = now + 7000;
+        const stepInPhrase = life.musicPhraseIdx % 3;
+        life.musicPhraseIdx += 1;
+        if (stepInPhrase === 2 && hypePool.includes(anchorGif)) {
+          life.musicNextSwapAt = now + 4200;
+          setMusicHypeGif(anchorGif, { flipSide: false });
+        } else {
+          const nextHype = dynamicHypeList[life.musicPhraseIdx % dynamicHypeList.length];
+          setMusicHypeGif(nextHype, { flipSide: true });
+        }
+      }
+    }
   }
 
   function setCrawlGif(gifName) {
@@ -753,7 +920,7 @@
     const dt = Math.min(0.05, Math.max(0.004, (now - lastFrameTime) / 1000));
     lastFrameTime = now;
 
-    if (state.wiggleActive || state.effectiveMode === "fullscreen_hidden") {
+    if (state.wiggleActive || barOpen || state.effectiveMode === "fullscreen_hidden") {
       requestAnimationFrame(updateLifeLoop);
       return;
     }
@@ -953,7 +1120,7 @@
       } else {
         gazeTilt = Math.max(-6.5, Math.min(6.5, (dx / 280) * 5.8 * gazeMult));
         if (dist < 170 && drunkTier !== "lifewater") perkY = -3;
-        if (life.patrolState === "rest" && dist < turnRadius) {
+        if (life.patrolState === "rest" && dist < turnRadius && !(state.music?.playing && life.musicStage === "hype" && !life.isHovered)) {
           if (dx < -65) phys.facing.target = 1;
           else if (dx > 65) phys.facing.target = -1;
         }
@@ -1029,67 +1196,61 @@
       const g = grooveScale * wallDamp;
 
       if (hasLiveAudio) {
-        const targetEnergy = Math.min(1, life.audioLevel * 0.62 + life.audioBass * 0.58);
-        const riseAlpha = targetEnergy > life.audioEnergySmooth ? 0.28 : 0.09;
+        const targetEnergy = Math.min(1, life.audioLevel * 0.60 + life.audioBass * 0.55);
+        const riseAlpha = targetEnergy > life.audioEnergySmooth ? 0.16 : 0.06;
         life.audioEnergySmooth += (targetEnergy - life.audioEnergySmooth) * riseAlpha;
         const e = life.audioEnergySmooth;
         const bass = life.audioBass;
 
-        // Faster & wider sway as the track builds toward the chorus!
-        life.audioSwayPhase += dt * (2.5 + e * 4.8);
+        // Smooth, relaxed musical sway (never double-time jittery!)
+        life.audioSwayPhase += dt * (1.35 + e * 1.95);
         const swayWave = Math.sin(life.audioSwayPhase);
-        const bounceWave = Math.abs(Math.sin(life.audioSwayPhase * 2));
+        const bounceWave = Math.abs(Math.sin(life.audioSwayPhase));
 
-        // 0.15 quiet verse -> gentle ±2.4°; 0.5 mid -> ±6.8°; 0.85+ chorus drop -> ±11.5° + lively bounce!
-        const rotAmp = (1.6 + e * 10.2 + bass * 2.2) * g * swayTierMult;
-        const yAmp = (0.8 + e * 7.2 + bass * 3.8) * g * bounceTierMult;
+        // 0.15 quiet verse -> gentle ±2.2°; 0.5 mid -> ±4.8°; 0.85+ chorus -> smooth ±7.5° + crisp bob!
+        const rotAmp = (1.3 + e * 6.0 + bass * 1.4) * g * swayTierMult;
+        const yAmp = (0.6 + e * 4.4 + bass * 2.2) * g * bounceTierMult;
         animRot += swayWave * rotAmp;
-        animY -= Math.min(11.5, bounceWave * yAmp);
-        animSx += (e * 0.042 + bass * 0.032) * (1 - bounceWave) * g;
-        animSy += (e * 0.048 + bass * 0.035) * (bounceWave - 0.35) * g;
+        animY -= Math.min(7.5, bounceWave * yAmp);
+        animSx += (e * 0.025 + bass * 0.018) * (1 - bounceWave) * g;
+        animSy += (e * 0.028 + bass * 0.02) * (bounceWave - 0.35) * g;
 
         // Real bass-driven glow aura on sprite
         const glowVal = Math.max(0, Math.min(1, (e - 0.25) * 1.15 + bass * 0.35));
         document.documentElement.style.setProperty("--audio-glow", glowVal.toFixed(2));
 
-        // Dynamic Chorus Hype GIF escalation (strictly uses user-selected musicHypeGifs!)
-        const canSwapMusicGif = state.mood.startsWith("music_") && !activeDragGif && !activeCrawlGif;
-        if (canSwapMusicGif) {
-          const hypePool = getMusicHypePool();
-          if (life.audioHypeGif && !hypePool.includes(life.audioHypeGif)) {
-            setMusicHypeGif(hypePool[0]);
-          }
-          if (e >= 0.56) {
-            if (!life.audioHypeGif || now > life.audioHypeUntil + 4500) {
-              const pick = hypePool[Math.floor(Math.random() * hypePool.length)];
-              setMusicHypeGif(pick);
-            }
-            life.audioHypeUntil = now + 3400;
-          } else if (life.audioHypeGif && e < 0.40 && now > life.audioHypeUntil) {
-            setMusicHypeGif(null);
-          }
-        } else if (life.audioHypeGif) {
-          setMusicHypeGif(null);
-        }
+        // Beat-aligned choreography step (uses real audio beat onset or bounce trough so swaps NEVER cut mid-beat!)
+        const onBeat = life.musicPendingBeat || bounceWave < 0.12;
+        life.musicPendingBeat = false;
+        stepMusicChoreography(now, e, onBeat, sideMode, drunkTier);
       } else {
-        // Fallback when audio tap is unavailable (e.g. preview mock or permission not granted yet)
+        // Fallback when audio tap is unavailable (smooth half-time musical groove)
         if (document.body.classList.contains("audio-live")) {
           document.body.classList.remove("audio-live");
         }
-        const bpm = Math.min(176, Math.max(60, Number(state.music.bpm || 114)));
+        const bpm = Math.min(160, Math.max(60, Number(state.music.bpm || 114)));
         const beatFreq = (bpm / 60) * Math.PI;
         const phaseLag = drunkTier === "drunk" ? 0.35 : drunkTier === "lifewater" ? 0.65 : 0;
-        const swayWave = Math.sin(t * beatFreq * 0.5 - phaseLag);
-        const bounce = Math.abs(Math.sin(t * beatFreq - phaseLag * 0.5));
-        const vibeMult = state.music.vibe === "rock" ? 1.35 : state.music.vibe === "emo" ? 0.55 : state.music.vibe === "chill" ? 0.78 : 1.05;
-        animY -= bounce * 5.8 * g * bounceTierMult * vibeMult;
-        animRot += swayWave * 6.8 * g * swayTierMult * vibeMult;
-        animSx += (1 - bounce) * 0.032 * g * vibeMult;
-        animSy += (bounce - 0.45) * 0.038 * g * vibeMult;
-        document.documentElement.style.setProperty("--audio-glow", (0.25 + bounce * 0.35).toFixed(2));
+        const swayWave = Math.sin(t * beatFreq * 0.28 - phaseLag);
+        const bounce = Math.abs(Math.sin(t * beatFreq * 0.55 - phaseLag * 0.5));
+        const vibeMult = state.music.vibe === "rock" ? 1.2 : state.music.vibe === "emo" ? 0.5 : state.music.vibe === "chill" ? 0.72 : 0.95;
+        animY -= bounce * 3.8 * g * bounceTierMult * vibeMult;
+        animRot += swayWave * 5.0 * g * swayTierMult * vibeMult;
+        animSx += (1 - bounce) * 0.02 * g * vibeMult;
+        animSy += (bounce - 0.45) * 0.024 * g * vibeMult;
+        document.documentElement.style.setProperty("--audio-glow", (0.2 + bounce * 0.28).toFixed(2));
+
+        // Smooth musical phrase arc even in fallback mode
+        const synthEnergy = state.music.vibe === "rock"
+          ? (0.56 + 0.2 * Math.sin(t * 0.28))
+          : state.music.vibe === "emo"
+            ? 0.24
+            : (0.42 + 0.2 * Math.sin(t * 0.22));
+        stepMusicChoreography(now, synthEnergy, bounce < 0.10, sideMode, drunkTier);
       }
     } else if (life.audioHypeGif) {
-      setMusicHypeGif(null);
+      life.musicStage = "anchor";
+      setMusicHypeGif(null, { squash: false });
       document.documentElement.style.setProperty("--audio-glow", "0");
     }
 
@@ -1177,6 +1338,7 @@
   // ===========================
   function setWiggleActive(active, message) {
     if (active) {
+      if (barOpen) closeBarStage();
       wiggleText.textContent = message || "坐太久啦！醺儿沿着底边蠕动提醒——快起身喝水拉伸！";
       wiggleSprite.src = `/assets/gifs/${pickWiggleGif()}`;
       stage.classList.add("hidden");
@@ -1231,6 +1393,26 @@
 
     const rects = [];
 
+    // 0. When in-overlay Pandemonium Bar Counter is open, ONLY bar UI blocks are interactive (rest stays 100% click-through!)
+    if (barOpen && barStage) {
+      for (const el of barStage.querySelectorAll(".hit-target")) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 2 && r.height > 2 && r.right > 0 && r.left < window.innerWidth) {
+          const cs = getComputedStyle(el);
+          if (cs.display === "none" || cs.pointerEvents === "none" || Number(cs.opacity) < 0.05) continue;
+          const padX = el.id === "hud" ? 16 : 4;
+          rects.push({
+            x: Math.round(Math.max(0, r.left - padX)),
+            y: Math.round(Math.max(0, r.top - 4)),
+            w: Math.round(r.width + padX * 2),
+            h: Math.round(r.height + 8)
+          });
+        }
+      }
+      postBridge({ type: "hitRects", rects });
+      return;
+    }
+
     // 1. Visible clipped slice of the pet (when tucked behind bottom/right bezel, empty space stays 100% click-through!)
     if (!state.wiggleActive) {
       const vis = getVisiblePetRect();
@@ -1247,6 +1429,7 @@
     // 2. Other interactive UI elements
     const selectors = [
       "#bar-ledge",
+      "body.show-hud #hud",
       "#bubble:not(.hidden)",
       "#music-pill:not(.hidden)",
       "#timer-pill:not(.hidden)",
@@ -1264,10 +1447,11 @@
         if (r.width > 2 && r.height > 2 && r.right > 0 && r.left < window.innerWidth) {
           const cs = getComputedStyle(el);
           if (cs.display === "none" || cs.pointerEvents === "none" || Number(cs.opacity) < 0.05) continue;
+          const padX = el.id === "hud" ? 16 : 4;
           rects.push({
-            x: Math.round(Math.max(0, r.left - 4)),
+            x: Math.round(Math.max(0, r.left - padX)),
             y: Math.round(Math.max(0, r.top - 4)),
-            w: Math.round(r.width + 8),
+            w: Math.round(r.width + padX * 2),
             h: Math.round(r.height + 8)
           });
         }
@@ -1342,25 +1526,36 @@
 
     // Derive true hover state from native macOS cursor (never gets stuck when ignoresMouseEvents flips!)
     let overPet = false;
-    if (life.cursorInside && !state.wiggleActive) {
+    let overHud = false;
+    if (life.cursorInside && !state.wiggleActive && !barOpen) {
       const vis = getVisiblePetRect();
       if (vis && x >= vis.left && x <= vis.right && y >= vis.top && y <= vis.bottom) {
         overPet = true;
       }
+      if (document.body.classList.contains("show-hud") && hudEl) {
+        const hr = hudEl.getBoundingClientRect();
+        // Generous 24px bridge corridor on both sides so moving mouse onto "升起吧台" NEVER flickers!
+        if (hr.width > 4 && x >= hr.left - 24 && x <= hr.right + 24 && y >= hr.top - 12 && y <= hr.bottom + 12) {
+          overHud = true;
+        }
+      }
     }
-    life.isHovered = overPet;
+    life.isHovered = overPet || overHud;
 
-    if (overPet && !life.dragging && contextMenu.classList.contains("hidden")) {
+    if ((overPet || overHud) && !life.dragging && contextMenu.classList.contains("hidden")) {
       if (!document.body.classList.contains("show-hud") && !hudHoverTimer) {
         hudHoverTimer = setTimeout(() => {
           hudHoverTimer = null;
           if (life.isHovered && !life.dragging && contextMenu.classList.contains("hidden")) {
             document.body.classList.add("show-hud");
+            reportHitRects(true);
           }
-        }, 650);
+        }, 340);
       }
     } else {
+      const wasShowing = document.body.classList.contains("show-hud");
       hideHudNow();
+      if (wasShowing) reportHitRects(true);
     }
   };
 
@@ -1477,7 +1672,13 @@
     reportHitRects(true);
   });
 
-  mainPetWrap.addEventListener("pointerleave", () => {
+  mainPetWrap.addEventListener("pointerleave", (e) => {
+    if (document.body.classList.contains("show-hud") && hudEl) {
+      const hr = hudEl.getBoundingClientRect();
+      if (e.clientX >= hr.left - 24 && e.clientX <= hr.right + 24 && e.clientY >= hr.top - 12 && e.clientY <= hr.bottom + 12) {
+        return;
+      }
+    }
     life.isHovered = false;
     hideHudNow();
     reportHitRects(true);
@@ -1860,6 +2061,464 @@
     });
   }
 
+  // ===========================
+  // In-Overlay Pandemonium Bar Counter ("万魔殿吧台 · 轮盘拼酒")
+  // ===========================
+  function barSpawnParticles(symbols, count = 6) {
+    if (!barParticles) return;
+    for (let i = 0; i < count; i++) {
+      const p = document.createElement("span");
+      p.className = "particle";
+      p.textContent = symbols[i % symbols.length];
+      p.style.left = `${22 + Math.random() * 56}%`;
+      p.style.top = `${18 + Math.random() * 44}%`;
+      p.style.setProperty("--drift-x", `${Math.round((Math.random() - 0.5) * 90)}px`);
+      p.style.setProperty("--drift-rot", `${Math.round((Math.random() - 0.5) * 55)}deg`);
+      barParticles.appendChild(p);
+      setTimeout(() => p.remove(), 1100);
+    }
+  }
+
+  function playBarTossFx() {
+    if (!barTossFx) return;
+    barTossFx.src = `/assets/gifs/fan_55.gif?t=${Date.now()}`;
+    barTossFx.classList.remove("hidden");
+    postBridge({ type: "playSound", name: "Glass" });
+    clearTimeout(barTossTimer);
+    barTossTimer = setTimeout(() => {
+      barTossFx.classList.add("hidden");
+    }, 1350);
+  }
+
+  function shakeDealer() {
+    if (!barPetSprite) return;
+    barPetSprite.classList.remove("hit-shake");
+    void barPetSprite.offsetWidth;
+    barPetSprite.classList.add("hit-shake");
+  }
+
+  function renderBarHearts(hp, maxHp, filled, empty) {
+    let s = "";
+    for (let i = 0; i < maxHp; i++) s += i < hp ? filled : empty;
+    return s;
+  }
+
+  function renderBarBac(val) {
+    const b = Math.min(99.5, Math.max(0, Number(val || 0)));
+    if (barBacVal) barBacVal.textContent = `${b.toFixed(b >= 99 ? 1 : 0)}%`;
+    if (barBacFill) barBacFill.style.width = `${Math.min(100, b)}%`;
+  }
+
+  function renderBarMatch(m, career) {
+    barMatch = m;
+    if (career && barCareerBadge) {
+      barCareerBadge.textContent = `${career.wins || 0}胜 ${career.losses || 0}负 · 连胜${career.streak || 0}`;
+    }
+    if (!m) {
+      barLastRound = 0;
+      if (barPetSprite) barPetSprite.src = "/assets/gifs/fan_32.gif";
+      if (barStartWrap) barStartWrap.classList.remove("hidden");
+      if (barActionWrap) barActionWrap.classList.add("hidden");
+      if (btnBarStart) btnBarStart.textContent = "🎲 坐上吧台 · 开一局轮盘拼酒";
+      if (barCupsRow) {
+        barCupsRow.innerHTML = [1, 2, 3, 4].map((n) => `
+          <div class="shot-slot">
+            <div class="shot-glass"><div class="shot-liquid"></div><span class="shot-mark">?</span></div>
+            <span class="shot-caption">第${n}杯</span>
+          </div>
+        `).join("");
+      }
+      renderBarBac(state.bac);
+      reportHitRects(true);
+      return;
+    }
+
+    if (m.active && m.round !== barLastRound) {
+      barLastRound = m.round;
+      playBarTossFx();
+    }
+
+    if (barPetSprite && m.petGif) {
+      const target = `/assets/gifs/${m.petGif}`;
+      if ((barPetSprite.getAttribute("src") || "").split("?")[0] !== target) {
+        barPetSprite.src = target;
+      }
+    }
+    if (barSpeechText && m.petLine) barSpeechText.textContent = m.petLine;
+    renderBarBac(m.bac ?? state.bac);
+
+    if (barUserHp) barUserHp.textContent = renderBarHearts(m.userHp, m.maxHp, "❤️", "🖤");
+    if (barPetHp) barPetHp.textContent = renderBarHearts(m.petHp, m.maxHp, "😈", "💤");
+    if (barWingLeft) barWingLeft.classList.toggle("is-turn", m.active && m.turn === "user");
+    if (barWingRight) barWingRight.classList.toggle("is-turn", m.active && m.turn === "pet");
+    if (barUserTurn) barUserTurn.classList.toggle("hidden", !(m.active && m.turn === "user"));
+    if (barPetTurn) barPetTurn.classList.toggle("hidden", !(m.active && m.turn === "pet"));
+
+    if (barRoundLabel) {
+      barRoundLabel.textContent = m.active
+        ? `第 ${m.round} 轮 · 剩 ${m.remainingTotal} 杯${m.doubleActive ? " · 🔥烈度×2" : ""}`
+        : (m.winner === "user" ? "🏆 达令胜利！醺儿喝翻啦！" : "😈 醺儿胜利！灵魂归万魔殿啦♪");
+    }
+    if (barCntLive) barCntLive.textContent = `🔥 烈酒 ${m.remainingLive}`;
+    if (barCntBlank) barCntBlank.textContent = `🧊 清水 ${m.remainingBlank}`;
+    if (barOutcome) barOutcome.textContent = m.lastOutcome || "";
+    if (barPetItemsBadge) barPetItemsBadge.textContent = `🎒 醺儿道具：${m.petItemCount || 0}`;
+
+    // Render real glass shot cups
+    if (barCupsRow) {
+      barCupsRow.innerHTML = "";
+      (m.chamber || []).forEach((c) => {
+        const slot = document.createElement("div");
+        const isCurrent = m.active && c.index === m.cursor;
+        slot.className = "shot-slot" +
+          (c.consumed ? " consumed" : "") +
+          (isCurrent ? " current" : "") +
+          (isCurrent && m.doubleActive ? " doubled" : "") +
+          (c.kind === "live" ? " kind-live" : c.kind === "blank" ? " kind-blank" : "");
+        const pointer = isCurrent ? `<span class="shot-pointer">${m.doubleActive ? "🔥×2" : "▼ 当前"}</span>` : "";
+        const mark = c.kind === "live" ? "🔥" : c.kind === "blank" ? "🧊" : "?";
+        const cap = c.consumed
+          ? (c.kind === "live" ? "已喝·烈" : "已喝·水")
+          : (c.kind === "live" ? "烈酒" : c.kind === "blank" ? "清水" : `第${c.index + 1}杯`);
+        slot.innerHTML = `
+          ${pointer}
+          <div class="shot-glass">
+            <div class="shot-liquid"></div>
+            <span class="shot-mark">${mark}</span>
+          </div>
+          <span class="shot-caption">${cap}</span>
+        `;
+        barCupsRow.appendChild(slot);
+      });
+    }
+
+    // Controls
+    if (m.active) {
+      if (barStartWrap) barStartWrap.classList.add("hidden");
+      if (barActionWrap) barActionWrap.classList.remove("hidden");
+    } else {
+      if (barActionWrap) barActionWrap.classList.add("hidden");
+      if (barStartWrap) barStartWrap.classList.remove("hidden");
+      if (btnBarStart) {
+        btnBarStart.textContent = m.winner === "user" ? "🥂 再开一局！（趁她微醺连庄）" : "🔥 不服！再来一局喝回来！";
+      }
+    }
+
+    const canAct = m.active && m.turn === "user" && !barBusy;
+    if (btnBarSelf) btnBarSelf.disabled = !canAct;
+    if (btnBarPet) btnBarPet.disabled = !canAct;
+
+    if (barUserItems) {
+      barUserItems.innerHTML = "";
+      if (!m.userItems || m.userItems.length === 0) {
+        barUserItems.innerHTML = `<span class="wing-empty">本轮已用完</span>`;
+      } else {
+        m.userItems.forEach((it) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "bar-item-pill";
+          b.disabled = !canAct || (it.id === "ice" && m.userHp >= m.maxHp) || (it.id === "double" && m.doubleActive);
+          b.title = it.desc;
+          b.innerHTML = `<span>${it.icon}</span><span>${it.name}</span>`;
+          b.addEventListener("click", () => sendBarAction({ action: "use_item", item: it.id }));
+          barUserItems.appendChild(b);
+        });
+      }
+    }
+    reportHitRects(true);
+  }
+
+  async function runPetBarTurn(m) {
+    if (!barOpen || !m || !m.active || m.turn !== "pet") return;
+    barBusy = true;
+    renderBarMatch(m);
+    await new Promise((r) => setTimeout(r, 950));
+    if (!barOpen) { barBusy = false; return; }
+    try {
+      const prevUserHp = m.userHp;
+      const prevPetHp = m.petHp;
+      const res = await fetch("/roulette/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "pet_step" })
+      });
+      const data = await res.json();
+      barBusy = false;
+      if (data?.ok && data.match) {
+        if (data.match.petHp < prevPetHp) {
+          shakeDealer();
+          barSpawnParticles(["🔥", "💫", "🍷"], 7);
+          postBridge({ type: "playSound", name: "Basso" });
+        } else if (data.match.userHp < prevUserHp) {
+          barSpawnParticles(["💥", "🍷", "😈"], 7);
+          postBridge({ type: "playSound", name: "Basso" });
+        } else {
+          barSpawnParticles(["🧊", "✨"], 4);
+          postBridge({ type: "playSound", name: "Pop" });
+        }
+        renderBarMatch(data.match, data.career);
+        if (data.match.active && data.match.turn === "pet") {
+          void runPetBarTurn(data.match);
+        }
+      }
+    } catch {
+      barBusy = false;
+      if (barMatch) renderBarMatch(barMatch);
+    }
+  }
+
+  async function sendBarAction(payload, flyDir = null) {
+    if (barBusy) return;
+    barBusy = true;
+    const prevPetHp = barMatch?.petHp ?? 3;
+    const prevUserHp = barMatch?.userHp ?? 3;
+    if (flyDir && barCupsRow) {
+      const curCup = barCupsRow.querySelector(".shot-slot.current");
+      if (curCup) {
+        curCup.classList.add(flyDir === "self" ? "fly-self" : "fly-pet");
+        await new Promise((r) => setTimeout(r, 310));
+      }
+    }
+    try {
+      const res = await fetch("/roulette/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      barBusy = false;
+      if (data?.ok && data.match) {
+        if (payload.action === "use_item") {
+          barSpawnParticles(payload.item === "double" ? ["🔥", "⚡"] : payload.item === "ice" ? ["🧊", "💚"] : ["🔍", "✨"], 5);
+          postBridge({ type: "playSound", name: "Pop" });
+        } else if (data.match.petHp < prevPetHp) {
+          shakeDealer();
+          barSpawnParticles(["🔥", "🍷", "💫"], 8);
+          postBridge({ type: "playSound", name: "Glass" });
+        } else if (data.match.userHp < prevUserHp) {
+          barSpawnParticles(["💥", "🍷", "😈"], 7);
+          postBridge({ type: "playSound", name: "Basso" });
+        } else {
+          barSpawnParticles(["🧊", "✨"], 5);
+          postBridge({ type: "playSound", name: "Pop" });
+        }
+        if (data.match.winner === "user") {
+          barSpawnParticles(["🏆", "🎉", "🍷", "✨"], 10);
+        }
+        renderBarMatch(data.match, data.career);
+        if (data.match.active && data.match.turn === "pet") {
+          void runPetBarTurn(data.match);
+        }
+      } else {
+        if (data?.error && barOutcome) barOutcome.textContent = `⚠️ ${data.error}`;
+        if (data?.match) renderBarMatch(data.match);
+      }
+    } catch {
+      barBusy = false;
+      if (barMatch) renderBarMatch(barMatch);
+    }
+  }
+
+  // Decision Wheel inside Bar Counter
+  const BAR_DEC_PRESETS = {
+    dinner: ["火锅", "烧烤", "日料拉面", "轻食沙拉", "楼下随便吃"],
+    code: ["彻底重构爽一把", "先跑通明天再说", "让AI帮我重写", "先喝一杯再想"],
+    rest: ["再专注20分钟", "立刻起身喝水", "直接收工睡觉", "听首歌发会儿呆"],
+    drink: ["招牌红酒", "双可乐特调", "长岛冰红茶", "粉红马提尼", "生命之水"]
+  };
+  const BAR_WHEEL_COLORS = ["#c84b91", "#6f4ea8", "#d65a7b", "#4e6fa8", "#a84e8b", "#5989a8", "#d96b6b", "#7c5cbf"];
+
+  function getBarDecideOptions() {
+    return (barDecOptions?.value || "")
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+  }
+
+  function renderBarWheel() {
+    if (!barWheelSvg) return;
+    const opts = getBarDecideOptions();
+    const list = opts.length >= 2 ? opts : ["选项A", "选项B"];
+    const n = list.length;
+    const cx = 100, cy = 100, r = 96;
+    let html = "";
+    for (let i = 0; i < n; i++) {
+      const sDeg = (i * 360) / n - 90;
+      const eDeg = ((i + 1) * 360) / n - 90;
+      const a0 = (sDeg * Math.PI) / 180;
+      const a1 = (eDeg * Math.PI) / 180;
+      const x1 = cx + r * Math.cos(a0), y1 = cy + r * Math.sin(a0);
+      const x2 = cx + r * Math.cos(a1), y2 = cy + r * Math.sin(a1);
+      const large = (eDeg - sDeg) > 180 ? 1 : 0;
+      const color = BAR_WHEEL_COLORS[i % BAR_WHEEL_COLORS.length];
+      html += `<path d="M${cx},${cy} L${x1.toFixed(1)},${y1.toFixed(1)} A${r},${r} 0 ${large},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${color}" stroke="#190e26" stroke-width="2"/>`;
+      const mDeg = (sDeg + eDeg) / 2;
+      const mRad = (mDeg * Math.PI) / 180;
+      const tx = cx + 60 * Math.cos(mRad), ty = cy + 60 * Math.sin(mRad);
+      const lbl = list[i].length > 5 ? list[i].slice(0, 4) + "…" : list[i];
+      const safeLbl = lbl.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+      html += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#fff" font-size="10.5" font-weight="800" text-anchor="middle" dominant-baseline="middle" transform="rotate(${(mDeg + 90).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})">${safeLbl}</text>`;
+    }
+    barWheelSvg.innerHTML = html;
+  }
+
+  function setBarTab(tab) {
+    const isDuel = tab === "duel";
+    if (btnBarTabDuel) btnBarTabDuel.classList.toggle("active", isDuel);
+    if (btnBarTabDecide) btnBarTabDecide.classList.toggle("active", !isDuel);
+    if (barDuelView) barDuelView.classList.toggle("hidden", !isDuel);
+    if (barDecideView) barDecideView.classList.toggle("hidden", isDuel);
+    if (!isDuel) renderBarWheel();
+    reportHitRects(true);
+  }
+
+  async function openBarStage() {
+    if (!barStage) return;
+    hideMenu();
+    hideHudNow();
+    closeChatBar(false);
+    barOpen = true;
+    stage.classList.add("hidden");
+    barStage.classList.remove("hidden");
+    setBarTab("duel");
+    postBridge({ type: "setBarMode", active: true });
+    renderBarWheel();
+    setTimeout(() => reportHitRects(true), 80);
+    setTimeout(() => reportHitRects(true), 240);
+    try {
+      const res = await fetch("/roulette/state");
+      const data = await res.json();
+      if (data?.ok) {
+        renderBarMatch(data.match || null, data.career);
+        if (data.match?.active && data.match?.turn === "pet") {
+          void runPetBarTurn(data.match);
+        }
+      }
+    } catch {
+      renderBarMatch(null);
+    }
+  }
+
+  function closeBarStage() {
+    if (!barOpen) return;
+    barOpen = false;
+    barBusy = false;
+    barStage.classList.add("hidden");
+    if (!state.wiggleActive) stage.classList.remove("hidden");
+    postBridge({ type: "barInputFocus", focused: false });
+    postBridge({ type: "setBarMode", active: false });
+    setTimeout(() => reportHitRects(true), 80);
+  }
+
+  window.__fanOpenBar = () => openBarStage();
+  window.__fanCloseBar = () => closeBarStage();
+
+  if (btnHudBar) {
+    btnHudBar.addEventListener("pointerdown", (e) => e.stopPropagation());
+    btnHudBar.addEventListener("click", (e) => {
+      e.stopPropagation();
+      void openBarStage();
+    });
+  }
+  if (btnBarClose) btnBarClose.addEventListener("click", () => closeBarStage());
+  if (btnBarGallery) btnBarGallery.addEventListener("click", () => postBridge({ type: "openGallery" }));
+  if (btnBarTabDuel) btnBarTabDuel.addEventListener("click", () => setBarTab("duel"));
+  if (btnBarTabDecide) btnBarTabDecide.addEventListener("click", () => setBarTab("decide"));
+
+  if (btnBarStart) {
+    btnBarStart.addEventListener("click", async () => {
+      if (barBusy) return;
+      barBusy = true;
+      try {
+        const res = await fetch("/roulette/start", { method: "POST" });
+        const data = await res.json();
+        barBusy = false;
+        if (data?.ok) {
+          barLastRound = 0; // force toss FX on new game
+          barSpawnParticles(["🍷", "🎲", "✨"], 6);
+          renderBarMatch(data.match, data.career);
+        }
+      } catch {
+        barBusy = false;
+      }
+    });
+  }
+  if (btnBarSelf) btnBarSelf.addEventListener("click", () => void sendBarAction({ action: "drink_self" }, "self"));
+  if (btnBarPet) btnBarPet.addEventListener("click", () => void sendBarAction({ action: "drink_pet" }, "pet"));
+
+  document.querySelectorAll(".dec-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const list = BAR_DEC_PRESETS[chip.dataset.preset];
+      if (!list || !barDecOptions) return;
+      barDecOptions.value = list.join("\n");
+      renderBarWheel();
+    });
+  });
+
+  if (barDecOptions) {
+    barDecOptions.addEventListener("input", renderBarWheel);
+    barDecOptions.addEventListener("focus", () => postBridge({ type: "barInputFocus", focused: true }));
+    barDecOptions.addEventListener("blur", () => postBridge({ type: "barInputFocus", focused: false }));
+  }
+
+  if (btnBarSpin) {
+    btnBarSpin.addEventListener("click", async () => {
+      const options = getBarDecideOptions();
+      if (options.length < 2) {
+        if (barSpeechText) barSpeechText.textContent = "至少写 2 个选项我才能帮你转轮盘嘛，达令～";
+        return;
+      }
+      btnBarSpin.disabled = true;
+      btnBarSpin.textContent = "🍷 轮盘飞转中…";
+      renderBarWheel();
+      playBarTossFx();
+      try {
+        const res = await fetch("/roulette/decide", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topic: "吧台决断", options })
+        });
+        const data = await res.json();
+        if (data?.ok) {
+          const n = data.options.length;
+          const sliceDeg = 360 / n;
+          const targetMod = (360 - (data.winnerIndex * sliceDeg + sliceDeg / 2)) % 360;
+          const currentMod = ((barWheelAngle % 360) + 360) % 360;
+          let delta = targetMod - currentMod;
+          if (delta <= 0) delta += 360;
+          barWheelAngle += 5 * 360 + delta;
+          if (barWheelSvg) barWheelSvg.style.transform = `rotate(${barWheelAngle}deg)`;
+          if (data.career && barCareerBadge) {
+            barCareerBadge.textContent = `${data.career.wins || 0}胜 ${data.career.losses || 0}负 · 连胜${data.career.streak || 0}`;
+          }
+          setTimeout(() => {
+            if (barPetSprite) barPetSprite.src = "/assets/gifs/fan_50.gif";
+            if (barSpeechText) barSpeechText.textContent = data.verdict || `🍷 万魔殿轮盘拍板：就选「${data.winner}」！`;
+            if (barDecVerdict) {
+              barDecVerdict.textContent = `✨ 天命拍板：${data.winner}`;
+              barDecVerdict.classList.remove("hidden");
+            }
+            barSpawnParticles(["✨", "🍷", "🎉"], 8);
+            postBridge({ type: "playSound", name: "Glass" });
+            btnBarSpin.disabled = false;
+            btnBarSpin.textContent = "🔮 再转一次吧台轮盘";
+            reportHitRects(true);
+          }, 2550);
+          return;
+        }
+      } catch {}
+      btnBarSpin.disabled = false;
+      btnBarSpin.textContent = "🔮 转动吧台轮盘拍板";
+    });
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && barOpen) {
+      closeBarStage();
+    }
+  });
+
   // WebSocket live connection to local daemon
   function connectWS() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
@@ -1869,8 +2528,15 @@
         const msg = JSON.parse(ev.data);
         if (msg.type === "snapshot" && msg.state) {
           applyState(msg.state);
+          if (barOpen && typeof msg.state.bac === "number") {
+            renderBarBac(msg.state.bac);
+          }
         } else if (msg.type === "bubble") {
-          showBubble(msg.text, msg.tone || "normal", msg.durationMs || 5200);
+          if (barOpen && barSpeechText && msg.text) {
+            barSpeechText.textContent = msg.text;
+          } else {
+            showBubble(msg.text, msg.tone || "normal", msg.durationMs || 5200);
+          }
         } else if (msg.type === "timer_done") {
           summonPeekPopout(7500);
           triggerSquash(1.16, 0.86, -90);
@@ -1879,7 +2545,7 @@
         } else if (msg.type === "dance_tv") {
           openDanceTv(msg.durationMs || 14000);
         } else if (msg.type === "open_window") {
-          if (msg.window === "roulette") postBridge({ type: "openRoulette" });
+          if (msg.window === "roulette") void openBarStage();
           else if (msg.window === "gallery") postBridge({ type: "openGallery" });
         } else if (msg.type === "focus_window" && msg.target) {
           postBridge({ type: "focusWindow", target: msg.target });

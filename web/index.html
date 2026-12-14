@@ -85,6 +85,7 @@
             <span id="hud-magpie-model">🐦 Magpie</span>
             <span id="hud-magpie-cost">$0.00</span>
           </div>
+          <button id="btn-hud-bar" class="hud-bar-btn" type="button" title="直接升起万魔殿吧台，和醺儿面对面轮盘拼酒！">🍸 升起吧台 · 拼酒</button>
         </div>
 
         <!-- Particle burst layer -->
@@ -101,6 +102,127 @@
         <div id="bar-ledge" aria-hidden="true">
           <span class="ledge-glow"></span>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-Overlay Pandemonium Bar Counter ("万魔殿吧台 · 轮盘拼酒" — directly replicates the game!) -->
+  <div id="bar-stage" class="hidden">
+    <div id="bar-top-controls" class="hit-target">
+      <div class="bar-mode-tabs">
+        <button id="btn-bar-tab-duel" class="bar-tab active" type="button">🥃 轮盘拼酒</button>
+        <button id="btn-bar-tab-decide" class="bar-tab" type="button">🔮 决断转盘</button>
+      </div>
+      <span id="bar-career-badge" class="bar-career-badge">0胜 0负</span>
+      <div class="bar-top-right">
+        <button id="btn-bar-gallery" class="bar-mini-btn" type="button" title="63张表情图鉴与酒馆成就">🖼️</button>
+        <button id="btn-bar-close" class="bar-mini-btn bar-close-btn" type="button" title="收起吧台">×</button>
+      </div>
+    </div>
+
+    <!-- Dealer speech bubble floating right above Fan Soule -->
+    <div id="bar-speech" class="hit-target">
+      <span id="bar-speech-text">达令～坐到万魔殿吧台对面来，陪我喝一局轮盘拼酒嘛♪</span>
+    </div>
+
+    <!-- Middle Stage: Left Player Wing | Center Fan Soule behind counter | Right Demon Wing -->
+    <div id="bar-actors">
+      <!-- Left: Darling HP + Items -->
+      <div id="bar-wing-left" class="bar-wing hit-target">
+        <div class="wing-head">
+          <span>🧑 达令</span>
+          <span id="bar-user-turn" class="wing-turn hidden">出手</span>
+        </div>
+        <div id="bar-user-hp" class="wing-hearts">❤️❤️❤️</div>
+        <div class="wing-sub">酒桌道具</div>
+        <div id="bar-user-items" class="wing-items"></div>
+      </div>
+
+      <!-- Center: Transparent Full-Scale Fan Soule sitting behind the bar counter -->
+      <div id="bar-dealer-wrap" class="hit-target">
+        <div id="bar-aura" aria-hidden="true"></div>
+        <div id="bar-particles"></div>
+        <img id="bar-toss-fx" class="hidden" src="/assets/gifs/fan_55.gif" alt="" draggable="false" />
+        <div id="bar-dealer-clip">
+          <img id="bar-pet-sprite" src="/assets/gifs/fan_32.gif" alt="梵醺儿荷官" draggable="false" />
+        </div>
+      </div>
+
+      <!-- Right: Fan Soule HP + BAC + Pet Items -->
+      <div id="bar-wing-right" class="bar-wing hit-target">
+        <div class="wing-head">
+          <span>😈 醺儿</span>
+          <span id="bar-pet-turn" class="wing-turn hidden">思考…</span>
+        </div>
+        <div id="bar-pet-hp" class="wing-hearts">😈😈😈</div>
+        <div class="wing-bac-row">
+          <span>🍷 BAC</span>
+          <strong id="bar-bac-val">0%</strong>
+        </div>
+        <div class="wing-bac-track"><div id="bar-bac-fill"></div></div>
+        <div id="bar-pet-items-badge" class="wing-sub" style="margin-top:5px;">🎒 醺儿道具：0</div>
+      </div>
+    </div>
+
+    <!-- Foreground 3D Perspective Pandemonium Bar Counter Tabletop -->
+    <div id="bar-counter" class="hit-target">
+      <div class="counter-neon-rail" aria-hidden="true"></div>
+
+      <!-- View 1: Drinking Roulette Table -->
+      <div id="bar-duel-view">
+        <div class="counter-status-row">
+          <span id="bar-round-label" class="counter-round">🍷 万魔殿吧台 · 待开局</span>
+          <div class="counter-shells">
+            <span id="bar-cnt-live" class="sh-live">🔥 烈酒 -</span>
+            <span id="bar-cnt-blank" class="sh-blank">🧊 清水 -</span>
+          </div>
+        </div>
+
+        <!-- Shot Glasses lined up on the wooden tabletop -->
+        <div id="bar-cups-row"></div>
+
+        <!-- Start OR Duel Actions -->
+        <div id="bar-start-wrap">
+          <button id="btn-bar-start" class="bar-cta-btn" type="button">🎲 坐上吧台 · 开一局轮盘拼酒</button>
+        </div>
+
+        <div id="bar-action-wrap" class="hidden">
+          <button id="btn-bar-self" class="bar-play-btn self" type="button">
+            <span>🥃 自己干了</span>
+            <small>喝到清水 · 连击回合</small>
+          </button>
+          <button id="btn-bar-pet" class="bar-play-btn pet" type="button">
+            <span>🍷 敬给醺儿</span>
+            <small>命中烈酒 · 灌晕涨BAC</small>
+          </button>
+        </div>
+
+        <div id="bar-outcome">点击「坐上吧台」由醺儿亲自抛杯装酒（酒杯与醉态实时联动！）</div>
+      </div>
+
+      <!-- View 2: Compact Decision Wheel right on the Bar Counter -->
+      <div id="bar-decide-view" class="hidden">
+        <div class="decide-layout">
+          <div class="decide-wheel-box">
+            <div class="decide-pointer"></div>
+            <svg id="bar-wheel-svg" viewBox="0 0 200 200"></svg>
+            <div class="decide-hub">🍷</div>
+          </div>
+          <div class="decide-form">
+            <div class="decide-presets">
+              <button class="dec-chip" data-preset="dinner" type="button">🍜吃啥</button>
+              <button class="dec-chip" data-preset="code" type="button">💻重构</button>
+              <button class="dec-chip" data-preset="rest" type="button">🌙睡觉</button>
+              <button class="dec-chip" data-preset="drink" type="button">🍸点酒</button>
+            </div>
+            <textarea id="bar-dec-options" class="dec-area" placeholder="每行一个选项（2~8个）">火锅
+烧烤
+日料拉面
+轻食沙拉</textarea>
+            <button id="btn-bar-spin" class="bar-cta-btn compact" type="button">🔮 转动吧台轮盘拍板</button>
+          </div>
+        </div>
+        <div id="bar-dec-verdict" class="dec-verdict hidden"></div>
       </div>
     </div>
   </div>
