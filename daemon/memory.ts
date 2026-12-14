@@ -26,6 +26,22 @@ export interface RouletteCareerStats {
   decisions: number;
 }
 
+export interface MemoryMaintenanceState {
+  lastGcDate: string;
+  lastConsolidatedAt: string;
+  lastSummary: string;
+}
+
+export interface MemoryGcReport {
+  ranDecay: boolean;
+  cleanedApps: number;
+  expiredProjects: number;
+  expiredSongs: number;
+  mergedNotes: number;
+  expiredNotes: number;
+  remainingNotes: number;
+}
+
 export interface WineNotebook {
   updatedAt: string;
   stats: {
@@ -50,6 +66,8 @@ export interface WineNotebook {
   };
   collection: CollectionState;
   roulette: RouletteCareerStats;
+  profile: string[];
+  maintenance: MemoryMaintenanceState;
   notes: MemoryNote[];
   recentSpoken: string[];
 }
@@ -71,6 +89,45 @@ function nowStamp(d = new Date()): string {
 }
 
 const STARTER_GIFS = ["fan_33.gif", "fan_34.gif", "fan_35.gif", "fan_42.gif"];
+
+// macOS system prompts, auth sheets & utility daemons that should NEVER pollute habit memory
+const IGNORED_NOISE_APPS = new Set([
+  "universalaccessauthwarn",
+  "usernotificationcenter",
+  "coreservicesuiagent",
+  "securityagent",
+  "systemuiserver",
+  "controlcenter",
+  "notificationcenter",
+  "windowserver",
+  "loginwindow",
+  "screensaverengine",
+  "osduihelper",
+  "textinputmenuagent",
+  "autofill",
+  "spotlight",
+  "dock",
+  "fansoule",
+  "梵醺儿桌宠",
+  "system settings",
+  "系统设置"
+]);
+
+function isNoiseApp(appName: string): boolean {
+  const low = appName.trim().toLowerCase();
+  if (!low) return true;
+  if (IGNORED_NOISE_APPS.has(low)) return true;
+  if (low.includes("authwarn") || low.includes("uiagent") || low.includes("notificationcenter")) return true;
+  return false;
+}
+
+function parseDateAgeDays(dateStr: string, nowMs = Date.now()): number {
+  const m = String(dateStr || "").match(/^(\d{4}-\d{2}-\d{2})/);
+  if (!m) return 0;
+  const ts = Date.parse(`${m[1]}T00:00:00`);
+  if (!Number.isFinite(ts)) return 0;
+  return Math.max(0, Math.floor((nowMs - ts) / 86_400_000));
+}
 
 function createEmptyNotebook(): WineNotebook {
   const today = todayStr();
@@ -108,6 +165,12 @@ function createEmptyNotebook(): WineNotebook {
       streak: 0,
       bestStreak: 0,
       decisions: 0
+    },
+    profile: [],
+    maintenance: {
+      lastGcDate: "",
+      lastConsolidatedAt: "",
+      lastSummary: ""
     },
     notes: [],
     recentSpoken: []
@@ -147,6 +210,14 @@ function loadNotebook(): WineNotebook {
           streak: Number(parsed.roulette?.streak || 0),
           bestStreak: Number(parsed.roulette?.bestStreak || 0),
           decisions: Number(parsed.roulette?.decisions || 0)
+        },
+        profile: Array.isArray(parsed.profile)
+          ? parsed.profile.map((x: unknown) => String(x || "").trim()).filter(Boolean).slice(0, 8)
+          : [],
+        maintenance: {
+          lastGcDate: String(parsed.maintenance?.lastGcDate || ""),
+          lastConsolidatedAt: String(parsed.maintenance?.lastConsolidatedAt || ""),
+          lastSummary: String(parsed.maintenance?.lastSummary || "")
         },
         notes: Array.isArray(parsed.notes) ? parsed.notes : [],
         recentSpoken: Array.isArray(parsed.recentSpoken) ? parsed.recentSpoken : []
@@ -249,8 +320,201 @@ export function deleteMemoryNote(id: string): boolean {
 
 export function clearMemoryNotes(keepUser = false) {
   notebook.notes = keepUser ? notebook.notes.filter((n) => n.tag === "user") : [];
+  if (!keepUser) {
+    notebook.profile = [];
+  }
   notebook.recentSpoken = [];
   scheduleSave();
+}
+
+export function deleteProfileItem(index: number): boolean {
+  if (!Number.isInteger(index) || index < 0 || index >= notebook.profile.length) return false;
+  notebook.profile.splice(index, 1);
+  scheduleSave();
+  return true;
+}
+
+// Deterministic daily/on-demand Memory Garbage Collection:
+// - Filters macOS system-popup noise apps
+// - Gently decays app/model habit weights once per calendar day so habits stay fresh
+// - Collapses repetitive auto-notes (e.g. repeated life-water counts / late-night streaks)
+// - Expires stale transient auto-notes (>14d for drink/late_night/habit/commit, >45d for milestone)
+// - NEVER touches user-pinned (`tag === "user"`) notes or distilled `profile`!
+export function runMemoryGarbageCollection(options: { forceDecay?: boolean } = {}): MemoryGcReport {
+  const today = todayStr();
+  const nowMs = Date.now();
+  const shouldDecay = Boolean(options.forceDecay) || (notebook.maintenance.lastGcDate !== "" && notebook.maintenance.lastGcDate !== today);
+
+  let cleanedApps = 0;
+  const nextApps: Record<string, number> = {};
+  for (const [app, rawCount] of Object.entries(notebook.habits.recentApps || {})) {
+    if (isNoiseApp(app)) {
+      cleanedApps += 1;
+      continue;
+    }
+    const decayed = shouldDecay ? Math.floor(Number(rawCount || 0) * 0.85) : Math.round(Number(rawCount || 0));
+    if (decayed >= 1) {
+      nextApps[app] = decayed;
+    } else {
+      cleanedApps += 1;
+    }
+  }
+  notebook.habits.recentApps = Object.fromEntries(
+    Object.entries(nextApps).sort((a, b) => b[1] - a[1]).slice(0, 16)
+  );
+
+  // Decay favoriteModels gently once per day so newly preferred models rise naturally
+  if (shouldDecay) {
+    const nextModels: Record<string, number> = {};
+    for (const [m, rawCount] of Object.entries(notebook.habits.favoriteModels || {})) {
+      const decayed = Math.floor(Number(rawCount || 0) * 0.88);
+      if (decayed >= 1) nextModels[m] = decayed;
+    }
+    notebook.habits.favoriteModels = Object.fromEntries(
+      Object.entries(nextModels).sort((a, b) => b[1] - a[1]).slice(0, 12)
+    );
+  }
+
+  // Prune projects unseen for >45 days
+  const prevProjCount = Object.keys(notebook.habits.recentProjects || {}).length;
+  const keptProjects = Object.entries(notebook.habits.recentProjects || {})
+    .filter(([, meta]) => parseDateAgeDays(meta.lastSeen, nowMs) <= 45)
+    .sort((a, b) => b[1].lastSeen.localeCompare(a[1].lastSeen) || b[1].count - a[1].count)
+    .slice(0, 12);
+  const expiredProjects = Math.max(0, prevProjCount - keptProjects.length);
+  notebook.habits.recentProjects = Object.fromEntries(keptProjects);
+
+  // Prune 1-play songs older than 60 days
+  const prevSongCount = notebook.habits.favoriteSongs.length;
+  notebook.habits.favoriteSongs = notebook.habits.favoriteSongs
+    .filter((s) => s.plays >= 2 || parseDateAgeDays(s.lastPlayed, nowMs) <= 60)
+    .sort((a, b) => b.plays - a.plays || b.lastPlayed.localeCompare(a.lastPlayed))
+    .slice(0, 15);
+  const expiredSongs = Math.max(0, prevSongCount - notebook.habits.favoriteSongs.length);
+
+  // Deduplicate, collapse repetitive auto-notes & expire old transient notes (user notes are sacred!)
+  let mergedNotes = 0;
+  let expiredNotes = 0;
+  const patternBucketKey = (n: MemoryNote): string | null => {
+    if (n.tag === "user" || n.tag === "diary") return null;
+    if (n.tag === "drink" && n.text.includes("生命之水")) return "drink:lifewater_count";
+    if (n.tag === "late_night") return "late_night:streak";
+    if (n.tag === "commit" && n.text.includes("敷衍 commit")) return "commit:sloppy";
+    if (n.tag === "milestone" && n.text.includes("轮盘拼酒赢了醺儿")) return "milestone:roulette_win";
+    return null;
+  };
+  const bucketLimit: Record<string, number> = {
+    "drink:lifewater_count": 1,
+    "late_night:streak": 2,
+    "commit:sloppy": 2,
+    "milestone:roulette_win": 1
+  };
+
+  // Walk newest -> oldest so we always keep the freshest record in each bucket
+  const reversed = [...notebook.notes].reverse();
+  const keptRev: MemoryNote[] = [];
+  const seenText = new Set<string>();
+  const bucketCounts: Record<string, number> = {};
+
+  for (const n of reversed) {
+    if (n.tag === "user") {
+      keptRev.push(n);
+      continue;
+    }
+
+    const ageDays = parseDateAgeDays(n.date, nowMs);
+    if (n.tag === "milestone" && ageDays > 45) {
+      expiredNotes += 1;
+      continue;
+    }
+    if ((n.tag === "late_night" || n.tag === "drink" || n.tag === "habit" || n.tag === "commit" || n.tag === "song") && ageDays > 14) {
+      expiredNotes += 1;
+      continue;
+    }
+
+    const norm = n.text.replace(/\s+/g, "").toLowerCase();
+    if (seenText.has(norm)) {
+      mergedNotes += 1;
+      continue;
+    }
+
+    const bKey = patternBucketKey(n);
+    if (bKey) {
+      const count = bucketCounts[bKey] || 0;
+      if (count >= (bucketLimit[bKey] ?? 1)) {
+        mergedNotes += 1;
+        continue;
+      }
+      bucketCounts[bKey] = count + 1;
+    }
+
+    seenText.add(norm);
+    keptRev.push(n);
+  }
+
+  notebook.notes = keptRev.reverse();
+  notebook.maintenance.lastGcDate = today;
+  const changed = shouldDecay || cleanedApps > 0 || expiredProjects > 0 || expiredSongs > 0 || mergedNotes > 0 || expiredNotes > 0;
+  if (changed || !notebook.maintenance.lastConsolidatedAt) {
+    notebook.maintenance.lastConsolidatedAt = new Date().toISOString();
+    const bits: string[] = [];
+    if (mergedNotes > 0) bits.push(`合并 ${mergedNotes} 条重复`);
+    if (expiredNotes > 0) bits.push(`回收 ${expiredNotes} 条过期记录`);
+    if (cleanedApps > 0) bits.push(`清理 ${cleanedApps} 个噪音应用`);
+    if (shouldDecay) bits.push("习惯权重已刷新");
+    notebook.maintenance.lastSummary = bits.length > 0 ? bits.join(" · ") : "小酒本很整洁，无需删减";
+    scheduleSave();
+  }
+
+  return {
+    ranDecay: shouldDecay,
+    cleanedApps,
+    expiredProjects,
+    expiredSongs,
+    mergedNotes,
+    expiredNotes,
+    remainingNotes: notebook.notes.length
+  };
+}
+
+export function applyConsolidatedProfile(
+  nextProfile: string[],
+  prunedDiaryIds: string[],
+  summaryParts: string[] = []
+): { profileCount: number; prunedDiary: number } {
+  const cleaned: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of nextProfile) {
+    const item = String(raw || "").trim().replace(/^[-•·*\d.)\s]+/, "").slice(0, 48);
+    if (item.length < 4) continue;
+    const key = item.replace(/\s+/g, "").toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push(item);
+    if (cleaned.length >= 8) break;
+  }
+
+  if (cleaned.length > 0) {
+    notebook.profile = cleaned;
+  }
+
+  let prunedDiary = 0;
+  if (prunedDiaryIds.length > 0) {
+    const pruneSet = new Set(prunedDiaryIds);
+    const before = notebook.notes.length;
+    notebook.notes = notebook.notes.filter((n) => !(n.tag === "diary" && pruneSet.has(n.id)));
+    prunedDiary = before - notebook.notes.length;
+  }
+
+  notebook.maintenance.lastConsolidatedAt = new Date().toISOString();
+  const bits = [...summaryParts];
+  if (cleaned.length > 0) bits.push(`提炼 ${cleaned.length} 条长期画像`);
+  if (prunedDiary > 0) bits.push(`归档 ${prunedDiary} 条旧随笔`);
+  if (bits.length > 0) {
+    notebook.maintenance.lastSummary = bits.join(" · ");
+  }
+  scheduleSave();
+  return { profileCount: notebook.profile.length, prunedDiary };
 }
 
 export function recordSpokenLine(line: string) {
@@ -282,7 +546,7 @@ export function recordProject(project: string) {
 
 export function recordFocusedApp(appName: string) {
   const name = appName.trim().slice(0, 28);
-  if (!name) return;
+  if (!name || isNoiseApp(name)) return;
   touchToday();
   notebook.habits.recentApps[name] = (notebook.habits.recentApps[name] || 0) + 1;
   scheduleSave();
@@ -511,6 +775,10 @@ export function buildSessionMemorySnapshot(): string {
   const favSongs = notebook.habits.favoriteSongs.slice(0, 2).map((x) => `《${x.title}》(${x.plays}次)`);
   if (favSongs.length > 0) {
     parts.push(`常听歌曲：${favSongs.join("、")}。`);
+  }
+
+  if (notebook.profile.length > 0) {
+    parts.push("长期达令画像（沉淀记忆）：\n" + notebook.profile.map((p) => `- ${p}`).join("\n"));
   }
 
   const userNotes = notebook.notes.filter((n) => n.tag === "user").slice(-6);

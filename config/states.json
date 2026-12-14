@@ -3,11 +3,11 @@
   "sedentaryMinutes": 45,
   "longThinkingSeconds": 15,
   "bac": {
-    "tokensPerPercent": 3500,
+    "tokensPerPercent": 45000,
     "tipsyThreshold": 35,
     "drunkThreshold": 70,
     "ethanolThreshold": 85,
-    "decayPerMinute": 0.6
+    "decayPerMinute": 1.8
   },
   "states": {
     "peek": ["fan_33.gif", "fan_34.gif", "fan_42.gif"],

@@ -367,6 +367,52 @@
       text-align: center;
       padding: 12px 0;
     }
+    .profile-box {
+      margin: 8px 0 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(189, 147, 249, 0.08);
+      border: 1px solid rgba(189, 147, 249, 0.28);
+    }
+    .profile-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #d7b8ff;
+      margin-bottom: 6px;
+    }
+    .profile-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .profile-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 121, 198, 0.14);
+      border: 1px solid rgba(255, 140, 184, 0.35);
+      color: #ffe8f4;
+      font-size: 11px;
+    }
+    .profile-chip button {
+      border: none;
+      background: transparent;
+      color: rgba(255, 224, 240, 0.55);
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+      padding: 0 1px;
+    }
+    .profile-chip button:hover {
+      color: #ff6e6e;
+    }
+    .mem-maint-hint {
+      font-size: 11px;
+      color: rgba(248, 248, 242, 0.56);
+      margin-top: 8px;
+    }
   </style>
 </head>
 <body>
@@ -439,6 +485,10 @@
       <div class="stat-pill"><strong id="mem-latenight">0</strong><span>熬夜连击</span></div>
     </div>
     <div id="mem-habits" class="habit-chips"></div>
+    <div id="mem-profile-box" class="profile-box" style="display:none;">
+      <div class="profile-title">✨ 长期达令画像（自动蒸馏沉淀）</div>
+      <div id="mem-profile-chips" class="profile-chips"></div>
+    </div>
     <div class="note-compose">
       <input id="note-input" class="text-input" type="text" maxlength="160" placeholder="告诉醺儿记住一件事（喜好、近况、约法三章…）" />
       <button id="btn-add-note" class="btn" type="button">记进小酒本</button>
@@ -448,9 +498,11 @@
     </div>
     <div class="btn-row">
       <button id="btn-reflect-mem" class="btn" type="button">✍️ 让醺儿写一条酒记</button>
+      <button id="btn-consolidate-mem" class="btn secondary" type="button">🧹 整理小酒本</button>
       <button id="btn-refresh-mem" class="btn secondary" type="button">🔄 刷新</button>
-      <button id="btn-clear-auto" class="btn secondary" type="button">🧹 清空自动记忆（保留我的嘱咐）</button>
+      <button id="btn-clear-auto" class="btn secondary" type="button">🗑️ 清空自动记忆（保留我的嘱咐）</button>
     </div>
+    <div id="mem-maint-hint" class="mem-maint-hint">每日自动回收过期流水、过滤系统噪音并蒸馏长期画像</div>
   </div>
 
   <!-- 1. Anchor & Window Tracking -->
@@ -557,6 +609,16 @@
         <small>自动识曲、实时感应音频音量与鼓点高潮并随节拍摇摆（仅本地客户端）</small>
       </div>
       <label class="switch"><input id="musicEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>🎧 真实系统音频逐帧变速（Canvas 引擎）</strong>
+        <small>授权「仅系统音频录制」后，GIF 帧率与动作幅度和真实音量鼓点同步快慢</small>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="audio-status" class="ax-badge">播放音乐时自动启用</span>
+        <button id="btn-audio-priv" class="btn secondary" type="button">系统音频权限</button>
+      </div>
     </div>
     <div class="row">
       <div class="row-label">
@@ -914,6 +976,7 @@
     $("launchAtLogin").addEventListener("change", (e) => patchSettings({ launchAtLogin: e.target.checked }));
 
     $("btn-ax").addEventListener("click", () => postBridge({ type: "requestAX" }));
+    $("btn-audio-priv").addEventListener("click", () => postBridge({ type: "openAudioPrivacy" }));
     $("btn-reveal-app").addEventListener("click", () => postBridge({ type: "revealApp" }));
     $("btn-open-receipt").addEventListener("click", () => postBridge({ type: "openReceipt" }));
     $("btn-test-wiggle").addEventListener("click", () => {
@@ -935,6 +998,24 @@
         flashSaved();
       }
     });
+
+    window.__fanAudioStatus = (st) => {
+      const el = $("audio-status");
+      if (!el) return;
+      if (st === "live") {
+        el.textContent = "真音频驱动中 ✓";
+        el.classList.add("ok");
+      } else if (st === "ready") {
+        el.textContent = "已连接（等待声音）";
+        el.classList.add("ok");
+      } else if (st === "denied") {
+        el.textContent = "未授系统音频权限";
+        el.classList.remove("ok");
+      } else {
+        el.textContent = "播放音乐时自动启用";
+        el.classList.remove("ok");
+      }
+    };
 
     window.__fanAXStatus = (trusted) => {
       const el = $("ax-status");
@@ -1028,6 +1109,39 @@
         span.className = "habit-chip";
         span.textContent = txt;
         habitsEl.appendChild(span);
+      }
+
+      const profBox = $("mem-profile-box");
+      const profChips = $("mem-profile-chips");
+      const profList = Array.isArray(nb.profile) ? nb.profile : [];
+      if (profBox && profChips) {
+        if (profList.length > 0) {
+          profBox.style.display = "block";
+          profChips.innerHTML = "";
+          profList.forEach((trait, idx) => {
+            const chip = document.createElement("span");
+            chip.className = "profile-chip";
+            chip.innerHTML = `<span>${escapeHtml(trait)}</span><button type="button" title="移除这条画像">×</button>`;
+            chip.querySelector("button").addEventListener("click", async () => {
+              const res = await fetch(`/memory/profile?index=${idx}`, { method: "DELETE" });
+              const data = await res.json();
+              if (data?.notebook) renderNotebook(data.notebook);
+            });
+            profChips.appendChild(chip);
+          });
+        } else {
+          profBox.style.display = "none";
+          profChips.innerHTML = "";
+        }
+      }
+
+      const maintEl = $("mem-maint-hint");
+      if (maintEl && nb.maintenance?.lastConsolidatedAt) {
+        const dt = new Date(nb.maintenance.lastConsolidatedAt);
+        const timeTxt = Number.isNaN(dt.getTime())
+          ? nb.maintenance.lastGcDate || ""
+          : `${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+        maintEl.textContent = `🧹 上次整理（${timeTxt}）：${nb.maintenance.lastSummary || "小酒本很整洁"} · 每日自动回收`;
       }
 
       const listEl = $("note-list");
@@ -1126,6 +1240,25 @@
       } finally {
         btn.disabled = false;
         btn.textContent = "✍️ 让醺儿写一条酒记";
+      }
+    });
+    $("btn-consolidate-mem").addEventListener("click", async () => {
+      const btn = $("btn-consolidate-mem");
+      btn.disabled = true;
+      btn.textContent = "🧹 正在整理去重与蒸馏…";
+      try {
+        const res = await fetch("/memory/consolidate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ force: true })
+        });
+        const data = await res.json();
+        if (data?.notebook) renderNotebook(data.notebook);
+        if (data?.cacheStats) renderCacheStats(data.cacheStats);
+        if (data?.ok) flashSaved();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🧹 整理小酒本";
       }
     });
     $("btn-clear-auto").addEventListener("click", async () => {

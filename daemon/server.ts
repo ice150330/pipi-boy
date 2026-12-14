@@ -16,6 +16,7 @@ import {
   addMemoryNote,
   clearMemoryNotes,
   deleteMemoryNote,
+  deleteProfileItem,
   evaluateAchievements,
   getNotebook,
   recordCocktailOrder,
@@ -51,10 +52,12 @@ import {
 } from "./bar.ts";
 import {
   chatWithTools,
+  consolidateMemoryNotebook,
   fetchAvailableLlmModels,
   generateLivingLine,
   getLlmCacheStats,
   isRecentInternalLlmCall,
+  maybeAutoConsolidateMemory,
   maybeReflectWarmSession,
   queueLlmMemoryDelta,
   reflectIntoNotebook,
@@ -412,13 +415,12 @@ function orderCocktail(cocktailId: string, options: { silent?: boolean; source?:
     recordSoberUp();
   } else if (recipe.isLifeWater) {
     dailyStats.lifeWaterShots += 1;
-    bac = 99.5;
-    dailyStats.peakBac = 99.5;
-    ethanolAlerted = true;
+    addBac(recipe.bacDelta, true);
     ethanolToastUntil = Date.now() + 6800;
-    lifewaterEnteredAt = Date.now();
-    lastDrunkTier = "lifewater";
-    scheduleSaveBacState();
+    if (bac >= 90) {
+      ethanolAlerted = true;
+      lifewaterEnteredAt = Date.now();
+    }
     recordDrink(true);
     recordCocktailOrder(recipe.id);
   } else {
@@ -560,7 +562,7 @@ function loadBacState() {
     const savedBac = Number(raw?.bac || 0);
     const savedAt = Number(raw?.savedAt || Date.now());
     const elapsedMin = Math.max(0, (Date.now() - savedAt) / 60000);
-    const offlineDecay = elapsedMin * 0.4;
+    const offlineDecay = elapsedMin * (config.bac?.decayPerMinute ?? 1.8);
     bac = Math.min(99.5, Math.max(0, Math.round((savedBac - offlineDecay) * 10) / 10));
     lastDrunkTier = drunkTier();
     lifewaterEnteredAt = bac >= 90 ? Date.now() : 0;
@@ -1542,13 +1544,17 @@ function handleEvent(ev: Record<string, any>) {
       const tokens = Number(ev.tokens || 0);
       if (tokens > 0) {
         totalTokensToday += tokens;
-        const perPct = config.bac?.tokensPerPercent ?? 3500;
-        addBac(tokens / perPct);
+        const perPct = config.bac?.tokensPerPercent ?? 45000;
+        // Gentle cap per AI turn and soft ceiling (65%) so background AI usage never spikes her straight to 99.5%!
+        if (bac < 65) {
+          addBac(Math.min(2.5, Math.max(0, 65 - bac), tokens / perPct));
+        }
       }
       if (typeof ev.contextPct === "number" && Number.isFinite(ev.contextPct)) {
         latestContextPct = Math.min(100, Math.max(0, ev.contextPct));
-        if (latestContextPct * 0.85 > bac) {
-          bac = Math.min(99.5, latestContextPct * 0.85);
+        // Only jump to life-water zone when Context is genuinely overloaded (>= 85%)
+        if (latestContextPct >= 85 && latestContextPct * 0.9 > bac) {
+          bac = Math.min(95, latestContextPct * 0.9);
         }
         checkEthanolThreshold();
       }
@@ -1725,7 +1731,7 @@ function handleEvent(ev: Record<string, any>) {
       ensureTodayStats();
       dailyStats.drinks += 1;
       const prevTier = drunkTier();
-      addBac(12, true);
+      addBac(8, true);
       recordDrink(false);
       recordCocktailOrder("house_wine");
       if (prevTier === "lifewater" || prevTier === "drunk") {
@@ -1771,14 +1777,13 @@ function handleEvent(ev: Record<string, any>) {
     case "ethanol_shot": {
       ensureTodayStats();
       dailyStats.lifeWaterShots += 1;
-      bac = 99.5;
-      dailyStats.peakBac = 99.5;
-      ethanolAlerted = true;
+      addBac(38, true);
       ethanolToastUntil = Date.now() + 6500;
-      showMemeCard("fan_62.jpg", "🧪 99.5% 无水乙醇生命之水 · 灵魂起飞！", 6500);
-      lifewaterEnteredAt = Date.now();
-      lastDrunkTier = "lifewater";
-      scheduleSaveBacState();
+      showMemeCard("fan_62.jpg", "🧪 99.5% 无水乙醇生命之水 · +38% 暴击！", 6500);
+      if (bac >= 90) {
+        ethanolAlerted = true;
+        lifewaterEnteredAt = Date.now();
+      }
       recordDrink(true);
       recordCocktailOrder("life_water");
       if (Math.random() < 0.5) {
@@ -2417,10 +2422,11 @@ setInterval(() => {
     }
   }
 
-  // Gentle BAC decay per second when idle
-  if (!hasActiveAgent && bac > 0) {
-    const decayPerSec = (config.bac?.decayPerMinute ?? 0.6) / 60;
-    bac = Math.max(0, bac - decayPerSec);
+  // Natural sobering metabolism per second (faster recovery when very drunk!)
+  if (bac > 0) {
+    const basePerMin = config.bac?.decayPerMinute ?? 1.8;
+    const ratePerMin = bac >= 70 ? basePerMin * 1.45 : (hasActiveAgent ? basePerMin * 0.6 : basePerMin);
+    bac = Math.max(0, bac - ratePerMin / 60);
     syncDrunkTierTransition(true);
   }
 
@@ -2469,6 +2475,18 @@ setInterval(() => {
     }
   });
 }, 15000);
+
+// Scheduled daily Memory GC + periodic LLM consolidation (runs 20s after boot & every 30 min)
+setTimeout(() => {
+  if (!isScreenLocked) {
+    void maybeAutoConsolidateMemory(getLlmConfig());
+  }
+}, 20_000);
+
+setInterval(() => {
+  if (isScreenLocked) return;
+  void maybeAutoConsolidateMemory(getLlmConfig());
+}, 30 * 60 * 1000);
 
 function announceTrackIfChanged(info: NowPlayingInfo) {
   const key = `${info.app}:${info.title}:${info.artist}`;
@@ -2693,12 +2711,12 @@ async function syncMagpieUsage() {
     magpieStatus.todayCostUsd = Math.round((magpieStatus.todayCostUsd + r.costUsd) * 1000) / 1000;
     markActivity();
 
-    // Update BAC from real Magpie tokens (skip if direct pi/omp bridge just reported a turn within 2.5s)
+    // Update BAC gently from Magpie tokens (capped at +1.5%/req and soft ceiling 65% so AI chatter never pins her at 99%!)
     const turnTokens = r.inputTokens + r.outputTokens + r.reasoningTokens;
-    if (turnTokens > 0 && now - lastDirectBridgeTurnAt > 2500) {
+    if (turnTokens > 0 && now - lastDirectBridgeTurnAt > 2500 && bac < 65) {
       totalTokensToday += turnTokens;
-      const perPct = (config.bac?.tokensPerPercent ?? 3500) * 1.4;
-      addBac(Math.min(8, turnTokens / perPct));
+      const perPct = (config.bac?.tokensPerPercent ?? 45000) * 1.3;
+      addBac(Math.min(1.5, Math.max(0, 65 - bac), turnTokens / perPct));
     }
 
     // Track cross-agent live clone (Antigravity / Claude / Codex / Cursor / Pi / etc.)
@@ -2991,6 +3009,33 @@ const server = Bun.serve({
       } catch (err) {
         return Response.json({ ok: false, error: String(err) }, { status: 500 });
       }
+    }
+
+    if (url.pathname === "/memory/consolidate" && req.method === "POST") {
+      try {
+        const body = await req.json().catch(() => ({}));
+        const result = await consolidateMemoryNotebook(getLlmConfig(), {
+          force: body?.force !== false,
+          forceDecay: Boolean(body?.forceDecay)
+        });
+        if (result.ok && result.summary && !wiggleActive) {
+          broadcast({ type: "bubble", text: `🧹 小酒本整理好了达令：${result.summary}`, tone: "success", durationMs: 5200 });
+        }
+        return Response.json({
+          ...result,
+          notebook: getNotebook(),
+          cacheStats: getLlmCacheStats()
+        });
+      } catch (err) {
+        return Response.json({ ok: false, error: String(err) }, { status: 500 });
+      }
+    }
+
+    if (url.pathname === "/memory/profile" && req.method === "DELETE") {
+      const idx = Number(url.searchParams.get("index"));
+      const deleted = deleteProfileItem(idx);
+      if (deleted) resetLlmSession();
+      return Response.json({ ok: deleted, notebook: getNotebook(), cacheStats: getLlmCacheStats() });
     }
 
     if (url.pathname === "/llm/stats" && req.method === "GET") {
@@ -3476,7 +3521,7 @@ const server = Bun.serve({
       return serveFile(path.join(WEB_DIR, "index.html"));
     }
 
-    if (url.pathname === "/style.css" || url.pathname === "/app.js") {
+    if (url.pathname === "/style.css" || url.pathname === "/app.js" || url.pathname === "/gif-player.js") {
       return serveFile(path.join(WEB_DIR, url.pathname.slice(1)));
     }
 

@@ -1,4 +1,13 @@
-import { addDiaryNote, buildSessionMemorySnapshot, recordSpokenLine, type MemoryNote } from "./memory.ts";
+import {
+  addDiaryNote,
+  applyConsolidatedProfile,
+  buildSessionMemorySnapshot,
+  getNotebook,
+  recordSpokenLine,
+  runMemoryGarbageCollection,
+  type MemoryGcReport,
+  type MemoryNote
+} from "./memory.ts";
 
 export interface LlmConfig {
   enabled: boolean;
@@ -692,6 +701,19 @@ export async function reflectIntoNotebook(
   }
 }
 
+export interface ConsolidationResult {
+  ok: boolean;
+  gc: MemoryGcReport;
+  distilled: boolean;
+  profileCount: number;
+  prunedDiary: number;
+  summary: string;
+  reason?: string;
+}
+
+let consolidationInFlight = false;
+let lastAutoConsolidateAt = 0;
+
 // Background warm-cache reflection check (called periodically from server heartbeat)
 export async function maybeReflectWarmSession(cfg: LlmConfig): Promise<MemoryNote | null> {
   if (!cfg.enabled || reflectionInFlight || !activeSession) return null;
@@ -703,6 +725,195 @@ export async function maybeReflectWarmSession(cfg: LlmConfig): Promise<MemoryNot
   if (idleMs < REFLECT_IDLE_MIN_MS || idleMs > REFLECT_IDLE_MAX_MS) return null;
   const res = await reflectIntoNotebook(cfg);
   return res.note || null;
+}
+
+function parseConsolidatedProfile(raw: string): string[] {
+  let text = raw.trim().replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  try {
+    const parsed = JSON.parse(text);
+    const arr = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.profile) ? parsed.profile : null;
+    if (arr) {
+      return arr.map((x: unknown) => String(x || "").trim()).filter(Boolean);
+    }
+  } catch {
+    // Fallback: try extracting JSON object/array substring
+    const m = text.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+    if (m) {
+      try {
+        const parsed = JSON.parse(m[0]);
+        const arr = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.profile) ? parsed.profile : null;
+        if (arr) return arr.map((x: unknown) => String(x || "").trim()).filter(Boolean);
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return [];
+}
+
+// Memory GC + LLM Consolidation:
+// 1) Runs deterministic GC (noise app cleanup, daily habit decay, duplicate/expired auto-note pruning).
+// 2) Distills accumulated diary/habit clues into a compact long-term profile (max 8 traits) and archives older diary entries.
+export async function consolidateMemoryNotebook(
+  cfg: LlmConfig,
+  options: { force?: boolean; forceDecay?: boolean } = {}
+): Promise<ConsolidationResult> {
+  if (consolidationInFlight) {
+    const nb = getNotebook();
+    return {
+      ok: false,
+      gc: { ranDecay: false, cleanedApps: 0, expiredProjects: 0, expiredSongs: 0, mergedNotes: 0, expiredNotes: 0, remainingNotes: nb.notes.length },
+      distilled: false,
+      profileCount: nb.profile.length,
+      prunedDiary: 0,
+      summary: nb.maintenance.lastSummary || "正在整理中",
+      reason: "正在整理小酒本中"
+    };
+  }
+
+  consolidationInFlight = true;
+  try {
+    const gc = runMemoryGarbageCollection({ forceDecay: options.forceDecay });
+    const nb = getNotebook();
+    const gcParts: string[] = [];
+    if (gc.mergedNotes > 0) gcParts.push(`合并 ${gc.mergedNotes} 条重复`);
+    if (gc.expiredNotes > 0) gcParts.push(`回收 ${gc.expiredNotes} 条过期记录`);
+    if (gc.cleanedApps > 0) gcParts.push(`清理 ${gc.cleanedApps} 个噪音应用`);
+    if (gc.ranDecay) gcParts.push("刷新习惯权重");
+
+    const diaryNotes = nb.notes.filter((n) => n.tag === "diary");
+    const userNotes = nb.notes.filter((n) => n.tag === "user");
+    const otherAutoNotes = nb.notes.filter((n) => n.tag !== "user" && n.tag !== "diary");
+    const shouldDistill = cfg.enabled && (options.force
+      ? (diaryNotes.length >= 1 || otherAutoNotes.length >= 2 || nb.habits.favoriteSongs.length >= 2)
+      : (diaryNotes.length >= 5));
+
+    const gcChanged = gc.mergedNotes > 0 || gc.expiredNotes > 0 || gc.cleanedApps > 0 || gc.expiredProjects > 0 || gc.expiredSongs > 0;
+
+    if (!shouldDistill) {
+      if (gcChanged) resetLlmSession();
+      return {
+        ok: true,
+        gc,
+        distilled: false,
+        profileCount: nb.profile.length,
+        prunedDiary: 0,
+        summary: nb.maintenance.lastSummary || (gcParts.length > 0 ? gcParts.join(" · ") : "小酒本很整洁，无需删减")
+      };
+    }
+
+    const base = resolveEndpoint(cfg);
+    let model = (cfg.model || "").trim();
+    if (!model) {
+      const models = await fetchAvailableLlmModels(cfg);
+      model = PREFERRED_FAST_MODELS.find((m) => models.includes(m)) || models[0] || "auto/claude-haiku-5-5";
+    }
+
+    const topApps = Object.entries(nb.habits.recentApps).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k}(${v})`).join("、");
+    const topSongs = nb.habits.favoriteSongs.slice(0, 4).map((s) => `《${s.title}》(${s.plays}次)`).join("、");
+    const topProjs = Object.entries(nb.habits.recentProjects).sort((a, b) => b[1].count - a[1].count).slice(0, 4).map(([k]) => k).join("、");
+
+    const payloadLines = [
+      `【现有长期达令画像】\n${nb.profile.length > 0 ? nb.profile.map((p) => `- ${p}`).join("\n") : "(暂无)"}`,
+      `【达令手动嘱咐（只读参考，不要重复照搬）】\n${userNotes.length > 0 ? userNotes.map((n) => `- ${n.text}`).join("\n") : "(暂无)"}`,
+      `【近期酒记随笔】\n${diaryNotes.length > 0 ? diaryNotes.map((n) => `- [${n.date}] ${n.text}`).join("\n") : "(暂无)"}`,
+      `【近期行为线索】\n常开应用：${topApps || "无"}；常听歌曲：${topSongs || "无"}；近期项目：${topProjs || "无"}；熬夜连击：${nb.stats.lateNightStreak}晚；轮盘战绩：达令${nb.roulette.wins}胜/醺儿${nb.roulette.losses}胜。`,
+      `【近期流水记录】\n${otherAutoNotes.slice(-8).map((n) => `- [${n.date}] ${n.text}`).join("\n") || "(暂无)"}`
+    ].join("\n\n");
+
+    const systemPrompt = [
+      "你是「梵·醺儿」的小酒本记忆整理器。请把零散酒记与行为线索蒸馏成精炼、稳定、无矛盾的【长期达令画像】。",
+      "规则：",
+      "1) 只提炼值得跨周/跨月记住的稳定特征（音乐品味、作息习惯、偏好、性格印象、高频互动趣事），丢弃一次性流水账（如单次累计几瓶、某天吃一次某菜）。",
+      "2) 合并语义重复项；如果新旧印象冲突，以较新的为准；不要照抄【达令手动嘱咐】里已经固定的条款。",
+      "3) 输出严格 JSON：{\"profile\": [\"...\", \"...\"]}，最多 6 条，每条 8~36 字，用自然简洁的中文，绝不提「程序员/码农/搬砖」，绝不称「六妹」。",
+      "4) 如果实在没有值得长期沉淀的特征，返回 {\"profile\": []}。"
+    ].join("\n");
+
+    recentInternalCalls.push({ atMs: Date.now(), modelHint: model });
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "User-Agent": "fan-soule-pet/1.0",
+      "X-Fan-Soule-Internal": "1"
+    };
+    if (cfg.apiKey) headers["Authorization"] = `Bearer ${cfg.apiKey}`;
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    let distilledProfile: string[] = [];
+    try {
+      const res = await fetch(`${base}/chat/completions`, {
+        method: "POST",
+        headers,
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          model,
+          max_tokens: 320,
+          temperature: 0.35,
+          reasoning_effort: "none",
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: payloadLines }
+          ]
+        })
+      });
+      if (res.ok) {
+        const data: any = await res.json();
+        const raw = String(data?.choices?.[0]?.message?.content || "");
+        distilledProfile = parseConsolidatedProfile(raw);
+      }
+    } catch {
+      // Fall back gracefully to deterministic GC result
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (distilledProfile.length > 0) {
+      // Keep the newest 2 diary notes for fresh short-term texture; archive older ones that are now distilled!
+      const olderDiaryIds = diaryNotes.length > 2 ? diaryNotes.slice(0, diaryNotes.length - 2).map((n) => n.id) : [];
+      const applied = applyConsolidatedProfile(distilledProfile, olderDiaryIds, gcParts);
+      lastAutoConsolidateAt = Date.now();
+      resetLlmSession();
+      const updated = getNotebook();
+      return {
+        ok: true,
+        gc,
+        distilled: true,
+        profileCount: applied.profileCount,
+        prunedDiary: applied.prunedDiary,
+        summary: updated.maintenance.lastSummary
+      };
+    }
+
+    if (gcChanged) resetLlmSession();
+    return {
+      ok: true,
+      gc,
+      distilled: false,
+      profileCount: nb.profile.length,
+      prunedDiary: 0,
+      summary: nb.maintenance.lastSummary || (gcParts.length > 0 ? gcParts.join(" · ") : "小酒本很整洁，无需删减")
+    };
+  } finally {
+    consolidationInFlight = false;
+  }
+}
+
+export async function maybeAutoConsolidateMemory(cfg: LlmConfig): Promise<ConsolidationResult | null> {
+  if (consolidationInFlight) return null;
+  const now = Date.now();
+  const nb = getNotebook();
+  const today = new Date().toISOString().slice(0, 10);
+  const localToday = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}`;
+  const needDailyGc = nb.maintenance.lastGcDate !== localToday;
+  const diaryCount = nb.notes.filter((n) => n.tag === "diary").length;
+  const needDiaryDistill = cfg.enabled && diaryCount >= 6 && (now - lastAutoConsolidateAt >= 6 * 3600 * 1000);
+  if (!needDailyGc && !needDiaryDistill) {
+    void today;
+    return null;
+  }
+  return consolidateMemoryNotebook(cfg, { force: false });
 }
 
 // Tier-2 Explicit User Quick-Chat: unlocks PET_TOOLS (tool_choice: "auto"), bounded to at most 1 tool round,

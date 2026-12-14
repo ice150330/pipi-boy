@@ -94,8 +94,8 @@ export const COCKTAILS: CocktailRecipe[] = [
     id: "house_wine",
     name: "万魔殿招牌红酒",
     emoji: "🍷",
-    subtitle: "+12% 醉酒度 · 经典微醺入门",
-    bacDelta: 12,
+    subtitle: "+8% 醉酒度 · 经典微醺入门",
+    bacDelta: 8,
     mood: "drinking",
     sequence: [
       { mood: "drinking", gif: "fan_03.gif", durationMs: 1370, oneShot: true },
@@ -114,8 +114,8 @@ export const COCKTAILS: CocktailRecipe[] = [
     id: "cola_mix",
     name: "禁忌双可乐特调",
     emoji: "🥤",
-    subtitle: "+18% 醉酒度 · 百事×可口双拼梗图彩蛋",
-    bacDelta: 18,
+    subtitle: "+12% 醉酒度 · 百事×可口双拼梗图彩蛋",
+    bacDelta: 12,
     memeFile: "fan_60.jpg",
     memeTag: "🥤 百事×可口禁忌双拼！醺儿瞳孔地震！",
     mood: "drinking",
@@ -136,10 +136,10 @@ export const COCKTAILS: CocktailRecipe[] = [
     id: "iced_tea",
     name: "长岛冰红茶",
     emoji: "🧋",
-    subtitle: "+25% 醉酒度 · 表面冰红茶实则暴击梗图",
-    bacDelta: 25,
+    subtitle: "+16% 醉酒度 · 表面冰红茶实则暴击梗图",
+    bacDelta: 16,
     memeFile: "fan_61.jpg",
-    memeTag: "🧋 表面冰红茶，实则 25% 烈酒暴击！",
+    memeTag: "🧋 表面冰红茶，实则 16% 烈酒暴击！",
     mood: "drinking",
     sequence: [
       { mood: "drinking", gif: "fan_09.gif", durationMs: 3000, oneShot: true },
@@ -158,8 +158,8 @@ export const COCKTAILS: CocktailRecipe[] = [
     id: "hell_martini",
     name: "地狱粉红马提尼",
     emoji: "🍸",
-    subtitle: "+16% 醉酒度 · 病娇微醺专供特调",
-    bacDelta: 16,
+    subtitle: "+11% 醉酒度 · 病娇微醺专供特调",
+    bacDelta: 11,
     mood: "drinking",
     sequence: [
       { mood: "drinking", gif: "fan_04.gif", durationMs: 2000, oneShot: true },
@@ -178,9 +178,8 @@ export const COCKTAILS: CocktailRecipe[] = [
     id: "life_water",
     name: "99.5% 生命之水",
     emoji: "🧪",
-    subtitle: "BAC 直冲 99.5% · 无水乙醇终极上头",
-    bacDelta: 99.5,
-    setBac: 99.5,
+    subtitle: "+38% 醉酒度 · 无水乙醇烈酒暴击",
+    bacDelta: 38,
     isLifeWater: true,
     memeFile: "fan_62.jpg",
     memeTag: "🧪 99.5% 无水乙醇生命之水 · 灵魂起飞！",
@@ -599,7 +598,7 @@ export function applyUserRouletteDrink(m: RouletteMatchState, target: "self" | "
       effect = {
         petMood: "petted",
         petGif: m.petGif,
-        bacDelta: 4,
+        bacDelta: 2,
         bubbleText: m.petLine,
         bubbleTone: "ethanol",
         seenGifs: [m.petGif]
@@ -630,7 +629,7 @@ export function applyUserRouletteDrink(m: RouletteMatchState, target: "self" | "
               { mood: "drinking", gif: "fan_08.gif", durationMs: 1400, oneShot: true },
               { mood: "dizzy", gif: "fan_22.gif", durationMs: 1800 }
             ],
-        bacDelta: heavy ? 26 : 15,
+        bacDelta: heavy ? 14 : 8,
         bubbleText: m.petLine,
         bubbleTone: "success",
         seenGifs: heavy ? ["fan_21.gif", "fan_23.gif", "fan_22.gif"] : ["fan_08.gif", "fan_22.gif"]
@@ -741,7 +740,7 @@ export function stepPetRouletteTurn(m: RouletteMatchState, currentBac: number): 
       effect = {
         petMood: "success",
         petGif: m.petGif,
-        bacDelta: 3,
+        bacDelta: 2,
         bubbleText: m.petLine,
         bubbleTone: "ethanol",
         seenGifs
@@ -791,7 +790,7 @@ export function stepPetRouletteTurn(m: RouletteMatchState, currentBac: number): 
       effect = {
         petMood: "dizzy",
         petGif: "fan_12.gif",
-        bacDelta: 16,
+        bacDelta: 9,
         bubbleText: m.petLine,
         bubbleTone: "success",
         seenGifs

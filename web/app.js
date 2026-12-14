@@ -8,6 +8,8 @@
   const petClip = $("pet-clip");
   const petRig = $("pet-rig");
   const petSprite = $("pet-sprite");
+  const petCanvas = $("pet-canvas");
+  const petCanvasCtx = petCanvas ? petCanvas.getContext("2d") : null;
   const barLedge = $("bar-ledge");
   const bubble = $("bubble");
   const bubbleText = $("bubble-text");
@@ -69,6 +71,7 @@
   const barBacVal = $("bar-bac-val");
   const barBacFill = $("bar-bac-fill");
   const barPetItemsBadge = $("bar-pet-items-badge");
+  const barDealerWrap = $("bar-dealer-wrap");
   const barPetSprite = $("bar-pet-sprite");
   const barTossFx = $("bar-toss-fx");
   const barParticles = $("bar-particles");
@@ -551,8 +554,11 @@
         life.musicStageUntil = 0;
         life.musicPhraseIdx = 0;
         life.musicPendingBeat = false;
+        deactivateMusicCanvas();
         document.body.classList.remove("audio-live");
         document.documentElement.style.setProperty("--audio-glow", "0");
+      } else {
+        prewarmMusicGifs();
       }
     }
     document.body.classList.remove("music-playing", "music-rock", "music-chill", "music-emo", "music-groove");
@@ -660,9 +666,144 @@
     return g;
   }
 
+  // Variable-speed Canvas GIF frame player (active during music so GIF frame rate scales with real audio!)
+  const canvasPlayer = {
+    active: false,
+    url: "",
+    decoded: null,
+    frameIdx: 0,
+    elapsedMs: 0,
+    speedSmooth: 0.6,
+    beatBoostUntil: 0,
+    loadSeq: 0
+  };
+
+  function drawCanvasFrame(decoded, idx) {
+    if (!petCanvas || !petCanvasCtx || !decoded || !decoded.frames.length) return;
+    const f = decoded.frames[idx % decoded.frames.length];
+    if (petCanvas.width !== decoded.width || petCanvas.height !== decoded.height) {
+      petCanvas.width = decoded.width;
+      petCanvas.height = decoded.height;
+    }
+    petCanvasCtx.clearRect(0, 0, decoded.width, decoded.height);
+    petCanvasCtx.drawImage(f.canvas, 0, 0);
+  }
+
+  function deactivateMusicCanvas() {
+    if (!canvasPlayer.active) return;
+    canvasPlayer.active = false;
+    canvasPlayer.url = "";
+    canvasPlayer.decoded = null;
+    if (petCanvas) petCanvas.classList.add("hidden");
+    if (petSprite) petSprite.classList.remove("hidden");
+  }
+
+  function activateMusicCanvas(basePath, restart = false) {
+    if (!petCanvas || !petCanvasCtx || !window.FanGifPlayer) {
+      deactivateMusicCanvas();
+      return false;
+    }
+    if (canvasPlayer.active && canvasPlayer.url === basePath && canvasPlayer.decoded) {
+      if (restart) {
+        canvasPlayer.frameIdx = 0;
+        canvasPlayer.elapsedMs = 0;
+        drawCanvasFrame(canvasPlayer.decoded, 0);
+      }
+      return true;
+    }
+
+    const cached = window.FanGifPlayer.getCached(basePath);
+    if (cached && cached.frames.length > 0) {
+      canvasPlayer.url = basePath;
+      canvasPlayer.decoded = cached;
+      canvasPlayer.frameIdx = 0;
+      canvasPlayer.elapsedMs = 0;
+      canvasPlayer.active = true;
+      drawCanvasFrame(cached, 0);
+      petSprite.classList.add("hidden");
+      petCanvas.classList.remove("hidden");
+      return true;
+    }
+
+    // Load asynchronously; keep <img> visible until decoded (~4ms), then swap cleanly to Canvas!
+    const seq = ++canvasPlayer.loadSeq;
+    canvasPlayer.url = basePath;
+    window.FanGifPlayer.load(basePath).then((decoded) => {
+      if (seq !== canvasPlayer.loadSeq || !decoded || !decoded.frames.length) return;
+      if (!state.music?.playing || !state.mood.startsWith("music_") || activeDragGif || activeCrawlGif || state.wiggleActive) {
+        return;
+      }
+      canvasPlayer.decoded = decoded;
+      canvasPlayer.frameIdx = 0;
+      canvasPlayer.elapsedMs = 0;
+      canvasPlayer.active = true;
+      drawCanvasFrame(decoded, 0);
+      petSprite.classList.add("hidden");
+      petCanvas.classList.remove("hidden");
+    });
+    return false;
+  }
+
+  function stepMusicCanvasFrames(dtSec, speedTarget) {
+    if (!canvasPlayer.active || !canvasPlayer.decoded || !canvasPlayer.decoded.frames.length) return;
+    canvasPlayer.speedSmooth += (speedTarget - canvasPlayer.speedSmooth) * 0.14;
+    const speed = Math.max(0.18, Math.min(1.45, canvasPlayer.speedSmooth));
+    canvasPlayer.elapsedMs += dtSec * 1000 * speed;
+
+    const frames = canvasPlayer.decoded.frames;
+    let curDelay = frames[canvasPlayer.frameIdx].delayMs || 60;
+    let advanced = false;
+    let guard = 0;
+    while (canvasPlayer.elapsedMs >= curDelay && guard < 4) {
+      canvasPlayer.elapsedMs -= curDelay;
+      canvasPlayer.frameIdx = (canvasPlayer.frameIdx + 1) % frames.length;
+      curDelay = frames[canvasPlayer.frameIdx].delayMs || 60;
+      advanced = true;
+      guard++;
+    }
+    if (advanced) {
+      drawCanvasFrame(canvasPlayer.decoded, canvasPlayer.frameIdx);
+    }
+  }
+
+  function prewarmMusicGifs() {
+    if (!window.FanGifPlayer) return;
+    const all = new Set([
+      ...getMusicIdlePool(),
+      ...getMusicHypePool(),
+      "fan_18.gif",
+      "fan_19.gif"
+    ]);
+    for (const g of all) {
+      void window.FanGifPlayer.load(`/assets/gifs/${g}`);
+    }
+  }
+
   function applySprite(gifName, oneShotSeq = null) {
     const safeGif = resolveContextSafeGif(gifName);
     const basePath = `/assets/gifs/${safeGif}`;
+
+    // During music mode (when not dragging/crawling/wiggling), route through variable-speed Canvas GIF player!
+    const useAudioCanvas =
+      Boolean(state.music?.playing) &&
+      state.mood.startsWith("music_") &&
+      !activeDragGif &&
+      !activeCrawlGif &&
+      !state.wiggleActive &&
+      Boolean(window.FanGifPlayer);
+
+    if (useAudioCanvas) {
+      const readyNow = activateMusicCanvas(basePath, Boolean(oneShotSeq));
+      if (readyNow) {
+        // Keep img src synced silently as fallback
+        const currentPath = petSprite.getAttribute("src")?.split("?")[0] || "";
+        if (currentPath !== basePath) petSprite.src = basePath;
+        return true;
+      }
+    } else {
+      deactivateMusicCanvas();
+    }
+
     const targetSrc = oneShotSeq ? `${basePath}?s=${oneShotSeq}` : basePath;
     if (oneShotSeq) {
       petSprite.src = targetSrc;
@@ -742,10 +883,11 @@
     const grooveScale = Number(state.settings?.musicGrooveIntensity ?? 1.0);
     if (!state.music?.playing || grooveScale <= 0.01 || life.dragging || state.wiggleActive) return;
 
-    // Real bass kick -> smooth downbeat spring bounce (throttled to ~2/sec so she never looks jittery!)
+    // Real bass kick -> smooth downbeat spring bounce + brief frame-speed kick!
     if (life.audioBeat >= 0.44 && now - life.lastBeatImpulseAt >= 460) {
       life.lastBeatImpulseAt = now;
       life.musicPendingBeat = true;
+      canvasPlayer.beatBoostUntil = now + 150;
       const punch = life.audioBeat * Math.min(1.25, grooveScale);
       const sideDamp = isSideWallMode() ? 0.5 : 1.0;
       phys.y.impulse((-22 - 34 * punch) * sideDamp);
@@ -1219,6 +1361,11 @@
         const glowVal = Math.max(0, Math.min(1, (e - 0.25) * 1.15 + bass * 0.35));
         document.documentElement.style.setProperty("--audio-glow", glowVal.toFixed(2));
 
+        // Real audio-driven GIF frame speed (0.25x silence -> 0.45x calm verse -> 0.72x groove -> 1.15x chorus + beat snap!)
+        const beatBoost = now < canvasPlayer.beatBoostUntil ? 0.26 : 0;
+        const targetFrameSpeed = e < 0.04 ? 0.24 : (0.34 + e * 0.76 + beatBoost);
+        stepMusicCanvasFrames(dt, targetFrameSpeed);
+
         // Beat-aligned choreography step (uses real audio beat onset or bounce trough so swaps NEVER cut mid-beat!)
         const onBeat = life.musicPendingBeat || bounceWave < 0.12;
         life.musicPendingBeat = false;
@@ -1240,6 +1387,10 @@
         animSy += (bounce - 0.45) * 0.024 * g * vibeMult;
         document.documentElement.style.setProperty("--audio-glow", (0.2 + bounce * 0.28).toFixed(2));
 
+        // BPM-scaled relaxed GIF frame speed even in fallback mode (slows frantic 500ms GIFs to true tempo!)
+        const fallbackSpeed = Math.max(0.42, Math.min(0.90, (bpm / 155) * (state.music.vibe === "rock" ? 1.05 : state.music.vibe === "emo" ? 0.68 : 0.85)));
+        stepMusicCanvasFrames(dt, fallbackSpeed);
+
         // Smooth musical phrase arc even in fallback mode
         const synthEnergy = state.music.vibe === "rock"
           ? (0.56 + 0.2 * Math.sin(t * 0.28))
@@ -1248,8 +1399,9 @@
             : (0.42 + 0.2 * Math.sin(t * 0.22));
         stepMusicChoreography(now, synthEnergy, bounce < 0.10, sideMode, drunkTier);
       }
-    } else if (life.audioHypeGif) {
+    } else if (life.audioHypeGif || canvasPlayer.active) {
       life.musicStage = "anchor";
+      deactivateMusicCanvas();
       setMusicHypeGif(null, { squash: false });
       document.documentElement.style.setProperty("--audio-glow", "0");
     }
@@ -1446,8 +1598,10 @@
         const r = el.getBoundingClientRect();
         if (r.width > 2 && r.height > 2 && r.right > 0 && r.left < window.innerWidth) {
           const cs = getComputedStyle(el);
-          if (cs.display === "none" || cs.pointerEvents === "none" || Number(cs.opacity) < 0.05) continue;
-          const padX = el.id === "hud" ? 16 : 4;
+          // Do NOT skip #hud during its 180ms fade-in transition when show-hud is already active!
+          const isShowingHud = el.id === "hud" && document.body.classList.contains("show-hud");
+          if (cs.display === "none" || (!isShowingHud && (cs.pointerEvents === "none" || Number(cs.opacity) < 0.05))) continue;
+          const padX = el.id === "hud" ? 18 : 4;
           rects.push({
             x: Math.round(Math.max(0, r.left - padX)),
             y: Math.round(Math.max(0, r.top - 4)),
@@ -1549,8 +1703,9 @@
           if (life.isHovered && !life.dragging && contextMenu.classList.contains("hidden")) {
             document.body.classList.add("show-hud");
             reportHitRects(true);
+            setTimeout(() => reportHitRects(true), 200);
           }
-        }, 340);
+        }, 180);
       }
     } else {
       const wasShowing = document.body.classList.contains("show-hud");
@@ -2164,6 +2319,12 @@
     if (barOutcome) barOutcome.textContent = m.lastOutcome || "";
     if (barPetItemsBadge) barPetItemsBadge.textContent = `🎒 醺儿道具：${m.petItemCount || 0}`;
 
+    const canAct = m.active && m.turn === "user" && !barBusy;
+    if (barDealerWrap) {
+      barDealerWrap.classList.toggle("can-pour", canAct);
+      barDealerWrap.title = canAct ? "直接点击醺儿 = 敬她这杯🍷" : "";
+    }
+
     // Render real glass shot cups
     if (barCupsRow) {
       barCupsRow.innerHTML = "";
@@ -2173,6 +2334,7 @@
         slot.className = "shot-slot" +
           (c.consumed ? " consumed" : "") +
           (isCurrent ? " current" : "") +
+          (isCurrent && canAct ? " can-click" : "") +
           (isCurrent && m.doubleActive ? " doubled" : "") +
           (c.kind === "live" ? " kind-live" : c.kind === "blank" ? " kind-blank" : "");
         const pointer = isCurrent ? `<span class="shot-pointer">${m.doubleActive ? "🔥×2" : "▼ 当前"}</span>` : "";
@@ -2188,6 +2350,10 @@
           </div>
           <span class="shot-caption">${cap}</span>
         `;
+        if (isCurrent && canAct) {
+          slot.title = "点击当前杯 = 自己干了🥃";
+          slot.addEventListener("click", () => void sendBarAction({ action: "drink_self" }, "self"));
+        }
         barCupsRow.appendChild(slot);
       });
     }
@@ -2204,7 +2370,6 @@
       }
     }
 
-    const canAct = m.active && m.turn === "user" && !barBusy;
     if (btnBarSelf) btnBarSelf.disabled = !canAct;
     if (btnBarPet) btnBarPet.disabled = !canAct;
 
@@ -2232,19 +2397,33 @@
     if (!barOpen || !m || !m.active || m.turn !== "pet") return;
     barBusy = true;
     renderBarMatch(m);
-    await new Promise((r) => setTimeout(r, 950));
-    if (!barOpen) { barBusy = false; return; }
+    // Dealer grabs & lifts the current shot glass while deciding!
+    const curCup = barCupsRow?.querySelector(".shot-slot.current");
+    if (curCup) curCup.classList.add("pet-lifting");
     try {
       const prevUserHp = m.userHp;
       const prevPetHp = m.petHp;
-      const res = await fetch("/roulette/action", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "pet_step" })
-      });
+      const [res] = await Promise.all([
+        fetch("/roulette/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "pet_step" })
+        }),
+        new Promise((r) => setTimeout(r, 460))
+      ]);
+      if (!barOpen) { barBusy = false; return; }
       const data = await res.json();
-      barBusy = false;
       if (data?.ok && data.match) {
+        // Animate cup flying toward target (self vs dealer) before landing outcome
+        const outcomeText = String(data.match.lastOutcome || "");
+        const pouredToUser = outcomeText.includes("醺儿敬你");
+        if (curCup) {
+          curCup.classList.remove("pet-lifting");
+          curCup.classList.add(pouredToUser ? "fly-self" : "fly-pet");
+          await new Promise((r) => setTimeout(r, 210));
+        }
+        barBusy = false;
+        if (!barOpen) return;
         if (data.match.petHp < prevPetHp) {
           shakeDealer();
           barSpawnParticles(["🔥", "💫", "🍷"], 7);
@@ -2260,6 +2439,8 @@
         if (data.match.active && data.match.turn === "pet") {
           void runPetBarTurn(data.match);
         }
+      } else {
+        barBusy = false;
       }
     } catch {
       barBusy = false;
@@ -2272,19 +2453,26 @@
     barBusy = true;
     const prevPetHp = barMatch?.petHp ?? 3;
     const prevUserHp = barMatch?.userHp ?? 3;
+    if (btnBarSelf) btnBarSelf.disabled = true;
+    if (btnBarPet) btnBarPet.disabled = true;
+
+    let animWait = Promise.resolve();
     if (flyDir && barCupsRow) {
       const curCup = barCupsRow.querySelector(".shot-slot.current");
       if (curCup) {
         curCup.classList.add(flyDir === "self" ? "fly-self" : "fly-pet");
-        await new Promise((r) => setTimeout(r, 310));
+        animWait = new Promise((r) => setTimeout(r, 230));
       }
     }
     try {
-      const res = await fetch("/roulette/action", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
+      const [res] = await Promise.all([
+        fetch("/roulette/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        }),
+        animWait
+      ]);
       const data = await res.json();
       barBusy = false;
       if (data?.ok && data.match) {
@@ -2373,26 +2561,50 @@
     reportHitRects(true);
   }
 
+  let barReadyFallbackTimer = null;
+
+  function revealBarReady() {
+    clearTimeout(barReadyFallbackTimer);
+    if (!barOpen || !barStage) return;
+    barStage.classList.add("bar-ready");
+    reportHitRects(true);
+  }
+
+  window.__fanBarReady = () => revealBarReady();
+
   async function openBarStage() {
     if (!barStage) return;
     hideMenu();
     hideHudNow();
     closeChatBar(false);
     barOpen = true;
+    barStage.classList.remove("bar-ready");
     stage.classList.add("hidden");
     barStage.classList.remove("hidden");
     setBarTab("duel");
     postBridge({ type: "setBarMode", active: true });
     renderBarWheel();
-    setTimeout(() => reportHitRects(true), 80);
-    setTimeout(() => reportHitRects(true), 240);
+    clearTimeout(barReadyFallbackTimer);
+    barReadyFallbackTimer = setTimeout(revealBarReady, 90);
     try {
       const res = await fetch("/roulette/state");
       const data = await res.json();
       if (data?.ok) {
-        renderBarMatch(data.match || null, data.career);
-        if (data.match?.active && data.match?.turn === "pet") {
-          void runPetBarTurn(data.match);
+        if (data.match && data.match.active) {
+          renderBarMatch(data.match, data.career);
+          if (data.match.turn === "pet") {
+            void runPetBarTurn(data.match);
+          }
+        } else {
+          // 1-click straight into a live game: auto-deal cups right onto the wooden bar!
+          const startRes = await fetch("/roulette/start", { method: "POST" });
+          const startData = await startRes.json();
+          if (startData?.ok) {
+            barLastRound = 0;
+            renderBarMatch(startData.match, startData.career);
+          } else {
+            renderBarMatch(data.match || null, data.career);
+          }
         }
       }
     } catch {
@@ -2402,8 +2614,10 @@
 
   function closeBarStage() {
     if (!barOpen) return;
+    clearTimeout(barReadyFallbackTimer);
     barOpen = false;
     barBusy = false;
+    barStage.classList.remove("bar-ready");
     barStage.classList.add("hidden");
     if (!state.wiggleActive) stage.classList.remove("hidden");
     postBridge({ type: "barInputFocus", focused: false });
@@ -2419,6 +2633,13 @@
     btnHudBar.addEventListener("click", (e) => {
       e.stopPropagation();
       void openBarStage();
+    });
+  }
+  if (barDealerWrap) {
+    barDealerWrap.addEventListener("click", () => {
+      if (barOpen && barMatch?.active && barMatch.turn === "user" && !barBusy && !barDuelView?.classList.contains("hidden")) {
+        void sendBarAction({ action: "drink_pet" }, "pet");
+      }
     });
   }
   if (btnBarClose) btnBarClose.addEventListener("click", () => closeBarStage());

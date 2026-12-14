@@ -13,6 +13,8 @@ final class SystemAudioMeter {
     private var ioProcID: AudioDeviceIOProcID? = nil
     private var isRunning = false
     private let onReading: (Double, Double, Double, Double, Double, Double) -> Void
+    private let onStatus: (String) -> Void
+    private var reportedLive = false
 
     // Lightweight DSP state (runs on CoreAudio IO thread)
     private var lpBass: Float = 0
@@ -26,12 +28,17 @@ final class SystemAudioMeter {
     private var lastEmitTime: TimeInterval = 0
     private var lastBeatTime: TimeInterval = 0
 
-    init(onReading: @escaping (Double, Double, Double, Double, Double, Double) -> Void) {
+    init(
+        onReading: @escaping (Double, Double, Double, Double, Double, Double) -> Void,
+        onStatus: @escaping (String) -> Void = { _ in }
+    ) {
         self.onReading = onReading
+        self.onStatus = onStatus
     }
 
     func start() {
         guard !isRunning else { return }
+        reportedLive = false
 
         let tapDesc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         tapDesc.name = "FanSouleMusicMeterTap"
@@ -41,6 +48,7 @@ final class SystemAudioMeter {
         var createdTap = AudioObjectID(kAudioObjectUnknown)
         let tapErr = AudioHardwareCreateProcessTap(tapDesc, &createdTap)
         guard tapErr == noErr, createdTap != AudioObjectID(kAudioObjectUnknown) else {
+            DispatchQueue.main.async { self.onStatus("denied") }
             return
         }
         tapID = createdTap
@@ -79,10 +87,12 @@ final class SystemAudioMeter {
 
         let startErr = AudioDeviceStart(aggregateID, proc)
         guard startErr == noErr else {
+            DispatchQueue.main.async { self.onStatus("denied") }
             stop()
             return
         }
         isRunning = true
+        DispatchQueue.main.async { self.onStatus("ready") }
     }
 
     func stop() {
@@ -159,6 +169,10 @@ final class SystemAudioMeter {
         let rawMid = min(1.0, midRms * normGain * 1.55)
         let rawHigh = min(1.0, highRms * normGain * 1.85)
 
+        if rms >= 0.0018 && !reportedLive {
+            reportedLive = true
+            DispatchQueue.main.async { self.onStatus("live") }
+        }
         // Silence gate
         let gatedLevel: Float = rms < 0.0018 ? 0 : rawLevel
         let gatedBass: Float = rms < 0.0018 ? 0 : rawBass
@@ -337,6 +351,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var lastUnlockSentAt: TimeInterval = 0
     var audioMeter: SystemAudioMeter? = nil
     var audioStopTimer: Timer? = nil
+    var audioMeterStatus: String = "idle"
 
     // Menu references for checkmark state
     var modeItems: [AnchorMode: NSMenuItem] = [:]
@@ -767,7 +782,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         galleryItem.target = self
         menu.addItem(galleryItem)
 
-        let drinkItem = NSMenuItem(title: "🍷 快速倒一杯 (+12%)", action: #selector(actionDrink), keyEquivalent: "")
+        let drinkItem = NSMenuItem(title: "🍷 快速倒一杯 (+8%)", action: #selector(actionDrink), keyEquivalent: "")
         drinkItem.target = self
         menu.addItem(drinkItem)
 
@@ -1004,6 +1019,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             self.setAudioMeterActive(playing)
         case "requestAX":
             self.actionRequestAX()
+        case "openAudioPrivacy":
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") {
+                NSWorkspace.shared.open(url)
+            }
         case "revealApp":
             self.actionRevealApp()
         case "applySettings":
@@ -2092,6 +2111,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             win.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             pushAXStatusToSettings()
+            pushAudioStatusToSettings()
             startAXPolling()
             return
         }
@@ -2339,11 +2359,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func buildCocktailSubmenu() -> NSMenu {
         let sub = NSMenu()
         let drinks: [(String, String)] = [
-            ("house_wine", "🍷 万魔殿招牌红酒（+12% BAC）"),
-            ("cola_mix", "🥤 禁忌双可乐特调（百事×可口梗图 · +18%）"),
-            ("iced_tea", "🧋 长岛冰红茶（表面冰茶暴击 · +25%）"),
-            ("hell_martini", "🍸 地狱粉红马提尼（病娇微醺 · +16%）"),
-            ("life_water", "🧪 99.5% 生命之水（直接起飞！）")
+            ("house_wine", "🍷 万魔殿招牌红酒（+8% BAC）"),
+            ("cola_mix", "🥤 禁忌双可乐特调（百事×可口梗图 · +12%）"),
+            ("iced_tea", "🧋 长岛冰红茶（表面冰茶暴击 · +16%）"),
+            ("hell_martini", "🍸 地狱粉红马提尼（病娇微醺 · +11%）"),
+            ("life_water", "🧪 99.5% 生命之水（烈酒暴击 · +38%）")
         ]
         for (cid, label) in drinks {
             let item = NSMenuItem(title: label, action: #selector(actionOrderCocktail(_:)), keyEquivalent: "")
@@ -2542,24 +2562,36 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         loadWebView()
     }
 
+    func pushAudioStatusToSettings() {
+        settingsWebView?.evaluateJavaScript("window.__fanAudioStatus && window.__fanAudioStatus('\(audioMeterStatus)');", completionHandler: nil)
+    }
+
     func setAudioMeterActive(_ playing: Bool) {
         audioStopTimer?.invalidate()
         audioStopTimer = nil
         if playing {
             if audioMeter == nil {
-                audioMeter = SystemAudioMeter { [weak self] level, bass, beat, b0, b1, b2 in
-                    guard let self = self, !self.isHiddenPet, !self.isAutoHiddenForFullscreen else { return }
-                    let js = String(
-                        format: "window.__fanAudioMeter && window.__fanAudioMeter(%.3f, %.3f, %.3f, %.3f, %.3f, %.3f);",
-                        level, bass, beat, b0, b1, b2
-                    )
-                    self.webView.evaluateJavaScript(js, completionHandler: nil)
-                }
+                audioMeter = SystemAudioMeter(
+                    onReading: { [weak self] level, bass, beat, b0, b1, b2 in
+                        guard let self = self, !self.isHiddenPet, !self.isAutoHiddenForFullscreen else { return }
+                        let js = String(
+                            format: "window.__fanAudioMeter && window.__fanAudioMeter(%.3f, %.3f, %.3f, %.3f, %.3f, %.3f);",
+                            level, bass, beat, b0, b1, b2
+                        )
+                        self.webView.evaluateJavaScript(js, completionHandler: nil)
+                    },
+                    onStatus: { [weak self] st in
+                        self?.audioMeterStatus = st
+                        self?.pushAudioStatusToSettings()
+                    }
+                )
             }
             audioMeter?.start()
         } else {
             audioStopTimer = Timer.scheduledTimer(withTimeInterval: 3.5, repeats: false) { [weak self] _ in
                 self?.audioMeter?.stop()
+                self?.audioMeterStatus = "idle"
+                self?.pushAudioStatusToSettings()
             }
         }
     }
