@@ -1,0 +1,1215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🍷 醺儿 · 小酒本与偏好设置</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", sans-serif;
+      background: linear-gradient(160deg, #1b1626 0%, #14111d 100%);
+      color: #f8f8f2;
+      padding: 18px 20px 26px;
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 140, 184, 0.22);
+    }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: rgba(255, 140, 184, 0.14);
+      border: 1px solid rgba(255, 140, 184, 0.4);
+      object-fit: contain;
+      padding: 3px;
+    }
+    h1 { font-size: 16px; font-weight: 700; color: #ffe6f2; }
+    .sub { font-size: 11.5px; color: rgba(248, 248, 242, 0.65); }
+    .save-pill {
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(80, 250, 123, 0.14);
+      color: #50fa7b;
+      border: 1px solid rgba(80, 250, 123, 0.35);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .save-pill.show { opacity: 1; }
+
+    .card {
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 140, 184, 0.18);
+      border-radius: 14px;
+      padding: 13px 15px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #ff9ece;
+      margin-bottom: 10px;
+      letter-spacing: 0.3px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 0;
+    }
+    .row + .row { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+    .row-label { display: flex; flex-direction: column; }
+    .row-label strong { font-size: 12.5px; font-weight: 600; color: #f8f8f2; }
+    .row-label small { font-size: 11px; color: rgba(248, 248, 242, 0.58); }
+
+    select {
+      background: rgba(20, 16, 30, 0.9);
+      color: #f8f8f2;
+      border: 1px solid rgba(255, 140, 184, 0.4);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      outline: none;
+      cursor: pointer;
+    }
+    select:focus { border-color: #ff79c6; }
+
+    .slider-wrap { display: flex; align-items: center; gap: 10px; min-width: 190px; }
+    input[type="range"] {
+      flex: 1;
+      accent-color: #ff79c6;
+      cursor: pointer;
+    }
+    .val-badge {
+      min-width: 48px;
+      text-align: right;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #ffd1e6;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Switch toggle */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 40px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider-toggle {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+    .slider-toggle:before {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .switch input:checked + .slider-toggle { background: #ff79c6; }
+    .switch input:checked + .slider-toggle:before { transform: translateX(18px); }
+
+    /* Wiggle GIF picker grid */
+    .gif-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .gif-chip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 4px;
+      border-radius: 10px;
+      background: rgba(20, 16, 30, 0.72);
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+    }
+    .gif-chip:hover { transform: translateY(-2px); border-color: rgba(255, 140, 184, 0.5); }
+    .gif-chip.selected {
+      border-color: #ff79c6;
+      background: rgba(255, 121, 198, 0.2);
+      box-shadow: 0 0 12px rgba(255, 121, 198, 0.25);
+    }
+    .gif-chip img {
+      width: 56px;
+      height: 56px;
+      object-fit: contain;
+    }
+    .gif-chip span {
+      font-size: 10.5px;
+      color: #ffe6f2;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    button.btn {
+      border: 1px solid rgba(255, 140, 184, 0.42);
+      background: rgba(255, 121, 198, 0.16);
+      color: #fff2f8;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    button.btn:hover { background: rgba(255, 121, 198, 0.32); }
+    button.btn:active { transform: scale(0.97); }
+    button.btn.secondary {
+      border-color: rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .ax-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 184, 108, 0.18);
+      color: #ffb86c;
+    }
+    .ax-badge.ok {
+      background: rgba(80, 250, 123, 0.16);
+      color: #50fa7b;
+    }
+
+    /* LLM & Wine Notebook */
+    input.text-input {
+      background: rgba(20, 16, 30, 0.9);
+      color: #f8f8f2;
+      border: 1px solid rgba(255, 140, 184, 0.35);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      outline: none;
+      width: 100%;
+    }
+    input.text-input:focus { border-color: #ff79c6; }
+    input.text-input::placeholder { color: rgba(248, 248, 242, 0.4); }
+
+    details.advanced-box {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    details.advanced-box summary {
+      cursor: pointer;
+      font-size: 11.5px;
+      color: rgba(255, 198, 224, 0.78);
+      user-select: none;
+    }
+    .adv-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .llm-preview {
+      margin-top: 8px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: rgba(255, 121, 198, 0.12);
+      border: 1px solid rgba(255, 140, 184, 0.3);
+      font-size: 12.5px;
+      color: #ffe8f3;
+      display: none;
+    }
+    .llm-preview.show { display: block; }
+    .llm-preview.err {
+      background: rgba(255, 85, 85, 0.14);
+      border-color: rgba(255, 85, 85, 0.35);
+      color: #ffb8b8;
+    }
+
+    .stat-pills {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .stat-pill {
+      background: rgba(20, 16, 30, 0.72);
+      border: 1px solid rgba(255, 140, 184, 0.18);
+      border-radius: 10px;
+      padding: 6px 4px;
+      text-align: center;
+    }
+    .stat-pill strong {
+      display: block;
+      font-size: 14px;
+      color: #ffd1e6;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-pill span {
+      font-size: 10px;
+      color: rgba(248, 248, 242, 0.6);
+    }
+
+    .habit-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .habit-chip {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 140, 184, 0.22);
+      color: rgba(255, 232, 243, 0.88);
+    }
+
+    .note-compose {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .note-compose .text-input { flex: 1; }
+
+    .note-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 210px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .note-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: rgba(20, 16, 30, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+    }
+    .note-item.tag-user {
+      border-color: rgba(255, 121, 198, 0.38);
+      background: rgba(255, 121, 198, 0.1);
+    }
+    .note-item.tag-diary {
+      border-color: rgba(189, 147, 249, 0.42);
+      background: rgba(189, 147, 249, 0.12);
+    }
+    .note-body { flex: 1; min-width: 0; }
+    .note-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 2px;
+      font-size: 10.5px;
+      color: rgba(248, 248, 242, 0.55);
+    }
+    .note-tag {
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffd1e6;
+      font-size: 10px;
+    }
+    .note-text {
+      color: #f8f8f2;
+      word-break: break-word;
+    }
+    .note-del {
+      border: none;
+      background: transparent;
+      color: rgba(248, 248, 242, 0.45);
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+    }
+    .note-del:hover {
+      color: #ff6e6e;
+      background: rgba(255, 110, 110, 0.14);
+    }
+    .note-empty {
+      font-size: 11.5px;
+      color: rgba(248, 248, 242, 0.5);
+      text-align: center;
+      padding: 12px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-left">
+      <img class="avatar" src="/assets/gifs/fan_56.gif" alt="梵醺儿" />
+      <div>
+        <h1>🍷 醺儿 · 小酒本与偏好设置</h1>
+        <div class="sub">所有修改实时生效并自动持久化保存</div>
+      </div>
+    </div>
+    <span id="save-pill" class="save-pill">✓ 已保存</span>
+  </div>
+
+  <!-- 0. Pandemonium Bar Arcade & Collection Shortcut -->
+  <div class="card">
+    <div class="card-title">🎲 万魔殿酒馆娱乐 & 收集图鉴</div>
+    <div class="row" style="padding-top:2px;">
+      <div class="row-label">
+        <strong>轮盘拼酒小酒局 · 63张表情图鉴与成就</strong>
+        <small id="bar-summary-sub">和醺儿来一局经典轮盘拼酒，或在特调酒单与图鉴中解锁全部 63 张隐藏表情</small>
+      </div>
+    </div>
+    <div class="btn-row" style="margin-top:8px;">
+      <button id="btn-open-roulette" class="btn" type="button">🎲 打开轮盘拼酒小酒局</button>
+      <button id="btn-open-gallery" class="btn secondary" type="button">🖼️ 63张表情图鉴与酒馆成就</button>
+    </div>
+  </div>
+
+  <!-- 0. Living LLM & Wine Notebook -->
+  <div class="card">
+    <div class="card-title">🧠 活人感 LLM 动态台词</div>
+    <div class="row">
+      <div class="row-label">
+        <strong>开启活人感台词引擎</strong>
+        <small>根据当前气氛、醉酒度与小酒本记忆即兴接话，超时自动回退本地台词</small>
+      </div>
+      <label class="switch"><input id="llmEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>台词模型</strong>
+        <small>默认直连本机 Magpie 网关的轻量快速模型（零延迟感）</small>
+      </div>
+      <select id="llmModel" style="max-width:220px;">
+        <option value="auto/claude-haiku-5-5">auto/claude-haiku-5-5</option>
+      </select>
+    </div>
+    <details class="advanced-box">
+      <summary>高级：自定义 OpenAI 兼容端点 / API Key（留空则自动用本机 Magpie）</summary>
+      <div class="adv-grid">
+        <input id="llmBaseUrl" class="text-input" type="text" placeholder="Base URL（留空自动用 http://127.0.0.1:3425）" />
+        <input id="llmApiKey" class="text-input" type="password" placeholder="API Key（本机 Magpie 无需填写）" />
+      </div>
+    </details>
+    <div class="btn-row" style="align-items:center;">
+      <button id="btn-test-llm" class="btn" type="button">✨ 让醺儿随口说一句</button>
+      <span id="llm-cache-badge" class="ax-badge" style="display:none;">⚡ KV 缓存预热中</span>
+    </div>
+    <div id="llm-preview" class="llm-preview"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📓 醺儿的小酒本（本地记忆 · 收摊自动写酒记）</div>
+    <div class="stat-pills">
+      <div class="stat-pill"><strong id="mem-days">1</strong><span>相伴天数</span></div>
+      <div class="stat-pill"><strong id="mem-drinks">0</strong><span>共饮杯数</span></div>
+      <div class="stat-pill"><strong id="mem-lifewater">0</strong><span>生命之水</span></div>
+      <div class="stat-pill"><strong id="mem-pats">0</strong><span>摸头次数</span></div>
+      <div class="stat-pill"><strong id="mem-latenight">0</strong><span>熬夜连击</span></div>
+    </div>
+    <div id="mem-habits" class="habit-chips"></div>
+    <div class="note-compose">
+      <input id="note-input" class="text-input" type="text" maxlength="160" placeholder="告诉醺儿记住一件事（喜好、近况、约法三章…）" />
+      <button id="btn-add-note" class="btn" type="button">记进小酒本</button>
+    </div>
+    <div id="note-list" class="note-list">
+      <div class="note-empty">小酒本还是空白的，跟醺儿多待一会儿或写一条嘱咐吧 🍷</div>
+    </div>
+    <div class="btn-row">
+      <button id="btn-reflect-mem" class="btn" type="button">✍️ 让醺儿写一条酒记</button>
+      <button id="btn-refresh-mem" class="btn secondary" type="button">🔄 刷新</button>
+      <button id="btn-clear-auto" class="btn secondary" type="button">🧹 清空自动记忆（保留我的嘱咐）</button>
+    </div>
+  </div>
+
+  <!-- 1. Anchor & Window Tracking -->
+  <div class="card">
+    <div class="card-title">🎯 停靠与窗口追踪</div>
+    <div class="row">
+      <div class="row-label">
+        <strong>停靠模式</strong>
+        <small>跟随当前聚焦窗口/对话框，或固定在 Kitty / 屏幕边缘</small>
+      </div>
+      <select id="anchorMode">
+        <option value="focused">🎯 跟随聚焦对话框（爬上蠕动）</option>
+        <option value="kitty">🍺 仅贴 Kitty 酒桌</option>
+        <option value="edge_right">🧱 屏幕右边缘横向探头</option>
+        <option value="dock_bottom">⚓ 桌面底部 Dock 上沿</option>
+        <option value="free">🪽 自由拖拽模式</option>
+      </select>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>全屏时行为</strong>
+        <small>原生全屏 Space 下不遮挡屏幕内容</small>
+      </div>
+      <select id="fullscreenPolicy">
+        <option value="bottom_peek">👀 屏幕底边缩头探头</option>
+        <option value="side_peek">🧱 屏幕右侧 90° 横向探头</option>
+        <option value="hide">🫥 全屏自动隐身</option>
+      </select>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>梵醺儿缩放比例</strong>
+        <small>支持 60% ~ 150% 无级调节</small>
+      </div>
+      <div class="slider-wrap">
+        <input id="scale" type="range" min="0.6" max="1.5" step="0.05" />
+        <span id="scale-val" class="val-badge">100%</span>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>精准吸附输入框（macOS 辅助功能）</strong>
+        <small>授权后可直接爬上聊天输入框上沿；若列表未自动出现，点「定位 App」拖进去即可</small>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <span id="ax-status" class="ax-badge">检测中</span>
+        <button id="btn-ax" class="btn secondary" type="button">去授权</button>
+        <button id="btn-reveal-app" class="btn secondary" type="button" title="在 Finder 中高亮 FanSoule.app 方便拖入系统设置">定位 App</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Wiggle Crawl & Drag Effects -->
+  <div class="card">
+    <div class="card-title">🐛 蠕动爬行 & 物理动效</div>
+    <div class="row">
+      <div class="row-label">
+        <strong>对话框蠕动爬行巡逻</strong>
+        <small>在聚焦对话框 / Kitty 边缘用蠕动 GIF 自动来回爬行</small>
+      </div>
+      <label class="switch"><input id="wigglePatrol" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>蠕动速度</strong>
+        <small>像素 / 秒</small>
+      </div>
+      <div class="slider-wrap">
+        <input id="crawlSpeed" type="range" min="28" max="130" step="2" />
+        <span id="crawlSpeed-val" class="val-badge">64 px/s</span>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>蠕动休息间隔</strong>
+        <small>每次小幅挪动后安静待机多久（避免分散注意力）</small>
+      </div>
+      <div class="slider-wrap">
+        <input id="crawlIntervalSec" type="range" min="10" max="180" step="5" />
+        <span id="crawlIntervalSec-val" class="val-badge">45s</span>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>拖动拎起动效</strong>
+        <small>拖拽时切换挣扎动图、按速度惯性甩尾晃荡、松手果冻回弹</small>
+      </div>
+      <label class="switch"><input id="dragEffects" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div class="row" style="flex-direction:column;align-items:stretch;">
+      <div class="row-label">
+        <strong>勾选你喜欢的蠕动爬行 GIF（至少选 1 个）</strong>
+      </div>
+      <div id="gif-grid" class="gif-grid"></div>
+    </div>
+  </div>
+
+  <!-- 3. Music, Vibe & Sedentary -->
+  <div class="card">
+    <div class="card-title">🎵 音乐联动 & 🍷 氛围互动</div>
+    <div class="row">
+      <div class="row-label">
+        <strong>音乐联动（Apple Music / Spotify / 网易云 / QQ音乐）</strong>
+        <small>自动识曲、实时感应音频音量与鼓点高潮并随节拍摇摆（仅本地客户端）</small>
+      </div>
+      <label class="switch"><input id="musicEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>音乐摇摆幅度</strong>
+        <small>调整随 BPM 左右摇晃的幅度</small>
+      </div>
+      <div class="slider-wrap">
+        <input id="musicGrooveIntensity" type="range" min="0" max="1.6" step="0.1" />
+        <span id="musicGrooveIntensity-val" class="val-badge">100%</span>
+      </div>
+    </div>
+    <div class="row" style="flex-direction:column;align-items:stretch;">
+      <div class="row-label">
+        <strong>🎵 日常听歌 / 主歌 GIF（严选无缝循环，至少选 1 个）</strong>
+      </div>
+      <div id="music-idle-grid" class="gif-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+    </div>
+    <div class="row" style="flex-direction:column;align-items:stretch;">
+      <div class="row-label">
+        <strong>🔥 高潮 / 副歌嗨歌 GIF（音量飙高时自动切入，至少选 1 个）</strong>
+      </div>
+      <div id="music-hype-grid" class="gif-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>跟随聚焦应用切换场景</strong>
+        <small>根据当前聚焦软件（日常办公 / 聊天 / 浏览器 / 影音 / 创作 / 游戏等）自动切换表情与台词</small>
+      </div>
+      <label class="switch"><input id="appSceneSync" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>🐦 Magpie 网关联动（自动探测）</strong>
+        <small>宿主机运行 Magpie 时自动同步全 Agent 分身、真实模型/花费、切换与低额度提醒</small>
+      </div>
+      <label class="switch"><input id="magpieEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>气泡弹幕吐槽</strong>
+        <small>切歌、commit 吐槽、报错提醒与审批催促</small>
+      </div>
+      <label class="switch"><input id="bubblesEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>防久坐战术蠕动提醒</strong>
+        <small>连续专注达到该时长后沿边蠕动催你喝水</small>
+      </div>
+      <div class="slider-wrap">
+        <input id="sedentaryMinutes" type="range" min="15" max="120" step="5" />
+        <span id="sedentaryMinutes-val" class="val-badge">45 分钟</span>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>Agent 长思考切蠕动阈值</strong>
+        <small>Pi / OMP / Herdr 思考超过该秒数自动开始蠕动暖场</small>
+      </div>
+      <div class="slider-wrap">
+        <input id="longThinkingSeconds" type="range" min="5" max="60" step="1" />
+        <span id="longThinkingSeconds-val" class="val-badge">15 秒</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. System & Actions -->
+  <div class="card">
+    <div class="card-title">🚀 系统防护与快捷操作</div>
+    <div class="row">
+      <div class="row-label">
+        <strong>🛡️ 录屏 / 共享屏幕自动隐身（防社死模式）</strong>
+        <small>参考 Textream：Zoom / 飞书会议 / 腾讯会议 / OBS 录屏自动排除梵醺儿，你自己仍可见</small>
+      </div>
+      <label class="switch"><input id="hideFromScreenShare" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>💬 唤起快聊快捷键（和醺儿说一句）</strong>
+        <small>点击右侧按钮后直接按下新组合键，随时唤起快聊框使唤她</small>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button id="btn-chat-hotkey-rec" class="btn" type="button" style="min-width:128px;">Opt+Shift+Space</button>
+        <button id="btn-chat-hotkey-clear" class="btn secondary" type="button" style="padding:5px 8px;" title="禁用快捷键">禁用</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>⌨️ 全局老板键（一键隐身 / 显示）</strong>
+        <small>点击右侧按钮后直接按下新组合键（需含 ⌘/⌃/⌥/⇧ 修饰键）</small>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button id="btn-hotkey-rec" class="btn" type="button" style="min-width:116px;">Cmd+Shift+.</button>
+        <button id="btn-hotkey-clear" class="btn secondary" type="button" style="padding:5px 8px;" title="禁用快捷键">禁用</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>🔋 本机状态贴心提醒（电量 / 断网 / 耳机）</strong>
+        <small>低电量提醒插电、断网/恢复提示、连上 AirPods/耳机问候</small>
+      </div>
+      <label class="switch"><input id="systemAlertsEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>开机自动启动</strong>
+        <small>写入 macOS LaunchAgent，登录后自动启动梵醺儿</small>
+      </div>
+      <label class="switch"><input id="launchAtLogin" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div class="btn-row">
+      <button id="btn-open-receipt" class="btn" type="button">📜 查看今日酒馆账单</button>
+      <button id="btn-test-wiggle" class="btn secondary" type="button">🐛 预览防久坐蠕动</button>
+      <button id="btn-test-music" class="btn secondary" type="button">🎵 预览音乐摇摆</button>
+      <button id="btn-test-drink" class="btn secondary" type="button">🍷 倒一杯</button>
+      <button id="btn-reset" class="btn secondary" type="button">↺ 恢复默认设置</button>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let current = {};
+    let choices = [];
+    let musicIdleChoices = [];
+    let musicHypeChoices = [];
+    let saveTimer = null;
+
+    function postBridge(msg) {
+      try { window.webkit?.messageHandlers?.fanBridge?.postMessage(msg); } catch {}
+    }
+
+    function flashSaved() {
+      const pill = $("save-pill");
+      pill.classList.add("show");
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => pill.classList.remove("show"), 1400);
+    }
+
+    async function patchSettings(patch) {
+      current = { ...current, ...patch };
+      const res = await fetch("/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch)
+      });
+      const data = await res.json();
+      if (data?.settings) {
+        current = data.settings;
+        postBridge({ type: "applySettings", settings: current });
+        flashSaved();
+      }
+    }
+
+    function renderSelectableGifGrid(containerId, list, settingKey) {
+      const grid = $(containerId);
+      if (!grid) return;
+      grid.innerHTML = "";
+      const selected = new Set(current[settingKey] || []);
+      for (const item of list) {
+        const div = document.createElement("div");
+        div.className = "gif-chip" + (selected.has(item.gif) ? " selected" : "");
+        div.innerHTML = `<img src="/assets/gifs/${item.gif}" alt="${item.name}" /><span>${item.name}</span>`;
+        div.addEventListener("click", () => {
+          const next = new Set(current[settingKey] || []);
+          if (next.has(item.gif)) {
+            if (next.size <= 1) return; // keep at least 1
+            next.delete(item.gif);
+          } else {
+            next.add(item.gif);
+          }
+          patchSettings({ [settingKey]: [...next] }).then(() => {
+            renderSelectableGifGrid(containerId, list, settingKey);
+          });
+        });
+        grid.appendChild(div);
+      }
+    }
+
+    function renderGifGrid() {
+      renderSelectableGifGrid("gif-grid", choices, "wiggleGifs");
+      renderSelectableGifGrid("music-idle-grid", musicIdleChoices, "musicIdleGifs");
+      renderSelectableGifGrid("music-hype-grid", musicHypeChoices, "musicHypeGifs");
+    }
+
+    function bindForm() {
+      $("anchorMode").value = current.anchorMode;
+      $("fullscreenPolicy").value = current.fullscreenPolicy;
+      $("scale").value = current.scale;
+      $("scale-val").textContent = `${Math.round(current.scale * 100)}%`;
+
+      $("wigglePatrol").checked = Boolean(current.wigglePatrol);
+      $("crawlSpeed").value = current.crawlSpeed;
+      $("crawlSpeed-val").textContent = `${current.crawlSpeed} px/s`;
+      $("crawlIntervalSec").value = current.crawlIntervalSec;
+      $("crawlIntervalSec-val").textContent = `${current.crawlIntervalSec}s`;
+      $("dragEffects").checked = Boolean(current.dragEffects);
+
+      $("musicEnabled").checked = Boolean(current.musicEnabled);
+      $("musicGrooveIntensity").value = current.musicGrooveIntensity;
+      $("musicGrooveIntensity-val").textContent = `${Math.round(current.musicGrooveIntensity * 100)}%`;
+      $("appSceneSync").checked = current.appSceneSync !== false;
+      $("magpieEnabled").checked = current.magpieEnabled !== false;
+      $("llmEnabled").checked = current.llmEnabled !== false;
+      if (current.llmModel) {
+        ensureModelOption(current.llmModel);
+        $("llmModel").value = current.llmModel;
+      }
+      $("llmBaseUrl").value = current.llmBaseUrl || "";
+      $("llmApiKey").value = current.llmApiKey || "";
+      $("bubblesEnabled").checked = Boolean(current.bubblesEnabled);
+      $("hideFromScreenShare").checked = current.hideFromScreenShare !== false;
+      $("systemAlertsEnabled").checked = current.systemAlertsEnabled !== false;
+      renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
+      renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
+      $("sedentaryMinutes").value = current.sedentaryMinutes;
+      $("sedentaryMinutes-val").textContent = `${current.sedentaryMinutes} 分钟`;
+      $("longThinkingSeconds").value = current.longThinkingSeconds;
+      $("longThinkingSeconds-val").textContent = `${current.longThinkingSeconds} 秒`;
+      $("launchAtLogin").checked = Boolean(current.launchAtLogin);
+
+      renderGifGrid();
+    }
+
+    $("anchorMode").addEventListener("change", (e) => patchSettings({ anchorMode: e.target.value }));
+    $("fullscreenPolicy").addEventListener("change", (e) => patchSettings({ fullscreenPolicy: e.target.value }));
+    $("scale").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      $("scale-val").textContent = `${Math.round(v * 100)}%`;
+      patchSettings({ scale: v });
+    });
+    $("wigglePatrol").addEventListener("change", (e) => patchSettings({ wigglePatrol: e.target.checked }));
+    $("crawlSpeed").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      $("crawlSpeed-val").textContent = `${v} px/s`;
+      patchSettings({ crawlSpeed: v });
+    });
+    $("crawlIntervalSec").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      $("crawlIntervalSec-val").textContent = `${v}s`;
+      patchSettings({ crawlIntervalSec: v });
+    });
+    $("dragEffects").addEventListener("change", (e) => patchSettings({ dragEffects: e.target.checked }));
+    $("musicEnabled").addEventListener("change", (e) => patchSettings({ musicEnabled: e.target.checked }));
+    $("musicGrooveIntensity").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      $("musicGrooveIntensity-val").textContent = `${Math.round(v * 100)}%`;
+      patchSettings({ musicGrooveIntensity: v });
+    });
+    $("appSceneSync").addEventListener("change", (e) => patchSettings({ appSceneSync: e.target.checked }));
+    $("magpieEnabled").addEventListener("change", (e) => patchSettings({ magpieEnabled: e.target.checked }));
+    $("llmEnabled").addEventListener("change", (e) => patchSettings({ llmEnabled: e.target.checked }));
+    $("llmModel").addEventListener("change", (e) => patchSettings({ llmModel: e.target.value }));
+    $("llmBaseUrl").addEventListener("change", (e) => patchSettings({ llmBaseUrl: e.target.value.trim() }));
+    $("llmApiKey").addEventListener("change", (e) => patchSettings({ llmApiKey: e.target.value.trim() }));
+    let recordingTarget = null; // null | "boss" | "chat"
+    function renderBossHotkey(spec) {
+      const btn = $("btn-hotkey-rec");
+      if (!btn) return;
+      btn.textContent = spec ? spec : "已禁用（点击录制）";
+      btn.style.borderColor = recordingTarget === "boss" ? "#8be9fd" : "";
+    }
+    function renderChatHotkey(spec) {
+      const btn = $("btn-chat-hotkey-rec");
+      if (!btn) return;
+      btn.textContent = spec ? spec : "已禁用（点击录制）";
+      btn.style.borderColor = recordingTarget === "chat" ? "#8be9fd" : "";
+    }
+
+    function codeToKeyName(e) {
+      const c = e.code || "";
+      if (/^Key([A-Z])$/.test(c)) return c.slice(3);
+      if (/^Digit([0-9])$/.test(c)) return c.slice(5);
+      if (/^F([1-9]|1[0-2])$/.test(c)) return c;
+      const map = {
+        Space: "Space", Period: ".", Comma: ",", Slash: "/", Semicolon: ";",
+        Quote: "'", BracketLeft: "[", BracketRight: "]", Minus: "-", Equal: "=",
+        Backquote: "`", Backslash: "\\"
+      };
+      return map[c] || null;
+    }
+
+    $("btn-hotkey-rec").addEventListener("click", () => {
+      recordingTarget = recordingTarget === "boss" ? null : "boss";
+      renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
+      if (recordingTarget === "boss") {
+        $("btn-hotkey-rec").textContent = "请按组合键 (Esc取消)…";
+        $("btn-hotkey-rec").style.borderColor = "#8be9fd";
+      } else {
+        renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
+      }
+    });
+
+    $("btn-hotkey-clear").addEventListener("click", () => {
+      recordingTarget = null;
+      patchSettings({ bossHotkey: "" }).then(() => renderBossHotkey(""));
+    });
+
+    $("btn-chat-hotkey-rec").addEventListener("click", () => {
+      recordingTarget = recordingTarget === "chat" ? null : "chat";
+      renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
+      if (recordingTarget === "chat") {
+        $("btn-chat-hotkey-rec").textContent = "请按组合键 (Esc取消)…";
+        $("btn-chat-hotkey-rec").style.borderColor = "#8be9fd";
+      } else {
+        renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
+      }
+    });
+
+    $("btn-chat-hotkey-clear").addEventListener("click", () => {
+      recordingTarget = null;
+      patchSettings({ chatHotkey: "" }).then(() => renderChatHotkey(""));
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (!recordingTarget) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const target = recordingTarget;
+      if (e.key === "Escape") {
+        recordingTarget = null;
+        renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
+        renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
+        return;
+      }
+      const keyName = codeToKeyName(e);
+      if (!keyName) return;
+      const mods = [];
+      if (e.ctrlKey) mods.push("Ctrl");
+      if (e.altKey) mods.push("Opt");
+      if (e.shiftKey) mods.push("Shift");
+      if (e.metaKey) mods.push("Cmd");
+      if (mods.length === 0) return; // require at least one modifier
+      const spec = [...mods, keyName].join("+");
+      recordingTarget = null;
+      if (target === "boss") {
+        patchSettings({ bossHotkey: spec }).then(() => renderBossHotkey(spec));
+      } else {
+        patchSettings({ chatHotkey: spec }).then(() => renderChatHotkey(spec));
+      }
+    }, true);
+
+    $("bubblesEnabled").addEventListener("change", (e) => patchSettings({ bubblesEnabled: e.target.checked }));
+    $("hideFromScreenShare").addEventListener("change", (e) => patchSettings({ hideFromScreenShare: e.target.checked }));
+    $("systemAlertsEnabled").addEventListener("change", (e) => patchSettings({ systemAlertsEnabled: e.target.checked }));
+    $("sedentaryMinutes").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      $("sedentaryMinutes-val").textContent = `${v} 分钟`;
+      patchSettings({ sedentaryMinutes: v });
+    });
+    $("longThinkingSeconds").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      $("longThinkingSeconds-val").textContent = `${v} 秒`;
+      patchSettings({ longThinkingSeconds: v });
+    });
+    $("launchAtLogin").addEventListener("change", (e) => patchSettings({ launchAtLogin: e.target.checked }));
+
+    $("btn-ax").addEventListener("click", () => postBridge({ type: "requestAX" }));
+    $("btn-reveal-app").addEventListener("click", () => postBridge({ type: "revealApp" }));
+    $("btn-open-receipt").addEventListener("click", () => postBridge({ type: "openReceipt" }));
+    $("btn-test-wiggle").addEventListener("click", () => {
+      fetch("/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "wiggle_break", source: "settings" }) });
+    });
+    $("btn-test-music").addEventListener("click", () => {
+      fetch("/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "music_mock", title: "夜に駆ける", artist: "YOASOBI", genre: "J-Rock", bpm: 130, durationMs: 8000 }) });
+    });
+    $("btn-test-drink").addEventListener("click", () => {
+      fetch("/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "drink", source: "settings" }) });
+    });
+    $("btn-reset").addEventListener("click", async () => {
+      const res = await fetch("/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reset: true }) });
+      const data = await res.json();
+      if (data?.settings) {
+        current = data.settings;
+        postBridge({ type: "applySettings", settings: current });
+        bindForm();
+        flashSaved();
+      }
+    });
+
+    window.__fanAXStatus = (trusted) => {
+      const el = $("ax-status");
+      const btnReveal = $("btn-reveal-app");
+      if (trusted) {
+        el.textContent = "已授权 ✓";
+        el.classList.add("ok");
+        if (btnReveal) btnReveal.style.display = "none";
+      } else {
+        el.textContent = "未授权";
+        el.classList.remove("ok");
+        if (btnReveal) btnReveal.style.display = "";
+      }
+    };
+
+    const TAG_LABELS = {
+      user: "📌 嘱咐",
+      diary: "✍️ 醺儿自记",
+      drink: "🍷 喝酒",
+      late_night: "🌙 熬夜",
+      song: "🎵 听歌",
+      milestone: "⭐ 纪念",
+      commit: "📝 记录",
+      habit: "🌿 习惯"
+    };
+
+    function ensureModelOption(modelId) {
+      if (!modelId) return;
+      const sel = $("llmModel");
+      const exists = Array.from(sel.options).some((o) => o.value === modelId);
+      if (!exists) {
+        const opt = document.createElement("option");
+        opt.value = modelId;
+        opt.textContent = modelId;
+        sel.appendChild(opt);
+      }
+    }
+
+    async function loadLlmModels() {
+      try {
+        const res = await fetch("/llm/models");
+        const data = await res.json();
+        const models = Array.isArray(data.models) ? data.models : [];
+        if (models.length > 0) {
+          const sel = $("llmModel");
+          const saved = current.llmModel || data.activeModel || models[0];
+          sel.innerHTML = "";
+          for (const m of models) {
+            const opt = document.createElement("option");
+            opt.value = m;
+            opt.textContent = m;
+            sel.appendChild(opt);
+          }
+          ensureModelOption(saved);
+          sel.value = saved;
+        }
+      } catch {}
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderNotebook(nb) {
+      if (!nb) return;
+      const s = nb.stats || {};
+      $("mem-days").textContent = String(s.totalDays ?? 1);
+      $("mem-drinks").textContent = String(s.totalDrinks ?? 0);
+      $("mem-lifewater").textContent = String(s.totalLifeWaterShots ?? 0);
+      $("mem-pats").textContent = String(s.totalPats ?? 0);
+      $("mem-latenight").textContent = String(s.lateNightStreak ?? 0);
+
+      const habitsEl = $("mem-habits");
+      habitsEl.innerHTML = "";
+      const chips = [];
+      const h = nb.habits || {};
+      const topSong = (h.favoriteSongs || []).slice().sort((a, b) => (b.plays || 0) - (a.plays || 0))[0];
+      if (topSong?.title) chips.push(`🎵 常听：${topSong.title}`);
+      const topApp = Object.entries(h.recentApps || {}).sort((a, b) => b[1] - a[1])[0];
+      if (topApp?.[0]) chips.push(`🖥️ 常开：${topApp[0]}`);
+      const topProj = Object.entries(h.recentProjects || {}).sort((a, b) => (b[1]?.count || 0) - (a[1]?.count || 0))[0];
+      if (topProj?.[0]) chips.push(`🗂️ 最近：${topProj[0]}`);
+      const topModel = Object.entries(h.favoriteModels || {}).sort((a, b) => b[1] - a[1])[0];
+      if (topModel?.[0]) chips.push(`🐦 常用：${topModel[0]}`);
+      for (const txt of chips) {
+        const span = document.createElement("span");
+        span.className = "habit-chip";
+        span.textContent = txt;
+        habitsEl.appendChild(span);
+      }
+
+      const listEl = $("note-list");
+      const notes = Array.isArray(nb.notes) ? nb.notes.slice().reverse() : [];
+      if (notes.length === 0) {
+        listEl.innerHTML = `<div class="note-empty">小酒本还是空白的，跟醺儿多待一会儿或写一条嘱咐吧 🍷</div>`;
+        return;
+      }
+      listEl.innerHTML = "";
+      for (const n of notes) {
+        const item = document.createElement("div");
+        item.className = "note-item" + (n.tag === "user" ? " tag-user" : n.tag === "diary" ? " tag-diary" : "");
+        const tagLabel = TAG_LABELS[n.tag] || n.tag;
+        item.innerHTML = `
+          <div class="note-body">
+            <div class="note-meta">
+              <span class="note-tag">${escapeHtml(tagLabel)}</span>
+              <span>${escapeHtml(n.date || "")}</span>
+            </div>
+            <div class="note-text">${escapeHtml(n.text || "")}</div>
+          </div>
+          <button class="note-del" type="button" title="删除这条记忆">×</button>
+        `;
+        item.querySelector(".note-del").addEventListener("click", async () => {
+          const res = await fetch(`/memory/note?id=${encodeURIComponent(n.id)}`, { method: "DELETE" });
+          const data = await res.json();
+          if (data?.notebook) renderNotebook(data.notebook);
+        });
+        listEl.appendChild(item);
+      }
+    }
+
+    function renderCacheStats(cs) {
+      const el = $("llm-cache-badge");
+      if (!el || !cs || !cs.calls) return;
+      el.style.display = "inline-block";
+      const pct = cs.lastHitRatePct ?? 0;
+      const lat = cs.lastLatencyMs ? `${(cs.lastLatencyMs / 1000).toFixed(2)}s` : "--";
+      el.textContent = `⚡ KV 命中 ${pct.toFixed(1)}% · ${lat} · 会话 ${cs.sessionTurns}/${cs.maxSessionTurns} 轮`;
+      el.classList.toggle("ok", pct >= 75);
+    }
+
+    async function loadNotebook() {
+      try {
+        const res = await fetch("/memory");
+        const data = await res.json();
+        if (data?.notebook) renderNotebook(data.notebook);
+        if (data?.cacheStats) renderCacheStats(data.cacheStats);
+      } catch {}
+    }
+
+    async function submitNote() {
+      const input = $("note-input");
+      const text = input.value.trim();
+      if (!text) return;
+      input.disabled = true;
+      try {
+        const res = await fetch("/memory/note", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tag: "user", text })
+        });
+        const data = await res.json();
+        if (data?.ok && data.notebook) {
+          input.value = "";
+          renderNotebook(data.notebook);
+          flashSaved();
+        }
+      } finally {
+        input.disabled = false;
+        input.focus();
+      }
+    }
+
+    $("btn-add-note").addEventListener("click", submitNote);
+    $("note-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitNote();
+    });
+    $("btn-refresh-mem").addEventListener("click", loadNotebook);
+    $("btn-reflect-mem").addEventListener("click", async () => {
+      const btn = $("btn-reflect-mem");
+      btn.disabled = true;
+      btn.textContent = "✍️ 醺儿正在翻小酒本…";
+      try {
+        const res = await fetch("/memory/reflect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ force: true })
+        });
+        const data = await res.json();
+        if (data?.notebook) renderNotebook(data.notebook);
+        if (data?.cacheStats) renderCacheStats(data.cacheStats);
+        if (data?.note) {
+          flashSaved();
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✍️ 让醺儿写一条酒记";
+      }
+    });
+    $("btn-clear-auto").addEventListener("click", async () => {
+      const res = await fetch("/memory/clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keepUser: true })
+      });
+      const data = await res.json();
+      if (data?.notebook) {
+        renderNotebook(data.notebook);
+        flashSaved();
+      }
+    });
+
+    $("btn-test-llm").addEventListener("click", async () => {
+      const btn = $("btn-test-llm");
+      const box = $("llm-preview");
+      btn.disabled = true;
+      btn.textContent = "✨ 醺儿正在想说什么…";
+      box.classList.remove("err");
+      try {
+        const res = await fetch("/llm/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (data?.ok && data.line) {
+          box.textContent = `🍷 醺儿：「${data.line}」`;
+          box.classList.add("show");
+          if (data.cacheStats) renderCacheStats(data.cacheStats);
+          void loadNotebook();
+        } else {
+          box.textContent = `⚠️ ${data?.error || "生成失败，请检查本机 Magpie 或模型配置"}`;
+          box.classList.add("show", "err");
+        }
+      } catch (err) {
+        box.textContent = `⚠️ 请求失败：${err}`;
+        box.classList.add("show", "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ 让醺儿随口说一句";
+      }
+    });
+
+    $("btn-open-roulette").addEventListener("click", () => {
+      if (window.webkit?.messageHandlers?.fanBridge) {
+        window.webkit.messageHandlers.fanBridge.postMessage({ type: "openRoulette" });
+      } else {
+        window.open("/roulette.html", "_blank");
+      }
+    });
+    $("btn-open-gallery").addEventListener("click", () => {
+      if (window.webkit?.messageHandlers?.fanBridge) {
+        window.webkit.messageHandlers.fanBridge.postMessage({ type: "openGallery" });
+      } else {
+        window.open("/gallery.html", "_blank");
+      }
+    });
+
+    async function loadBarSummary() {
+      try {
+        const res = await fetch("/gallery");
+        const data = await res.json();
+        if (data?.ok && data.gallery) {
+          const g = data.gallery;
+          const rl = g.roulette || { wins: 0, losses: 0 };
+          $("bar-summary-sub").textContent =
+            `已解锁 ${g.unlockedCount}/${g.totalCount} 张表情 · ${g.unlockedAchievementCount}/${(g.achievements || []).length} 项成就 · 轮盘战绩 ${rl.wins || 0}胜 ${rl.losses || 0}负`;
+        }
+      } catch {}
+    }
+
+    (async () => {
+      const res = await fetch("/settings");
+      const data = await res.json();
+      current = data.settings || {};
+      choices = data.wiggleChoices || [];
+      musicIdleChoices = data.musicIdleChoices || [];
+      musicHypeChoices = data.musicHypeChoices || [];
+      bindForm();
+      await Promise.all([loadLlmModels(), loadNotebook(), loadBarSummary()]);
+    })();
+  </script>
+</body>
+</html>

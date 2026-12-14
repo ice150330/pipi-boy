@@ -1,0 +1,1248 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent !important;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "SF Pro Text", sans-serif;
+  color: #f8f8f2;
+  pointer-events: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Flush at bottom edge so half-body sprites sit seamlessly on Kitty / Dock / Screen Bezel */
+#stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0 12px 0 12px;
+  gap: 8px;
+}
+
+/* ===========================
+   Main Pet Wrapper & Overlays
+   =========================== */
+
+#main-pet-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  will-change: transform;
+  z-index: 5;
+}
+
+#pet-overlays {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  pointer-events: none;
+  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#main-pet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+  cursor: grab;
+}
+
+#main-pet:active {
+  cursor: grabbing;
+}
+
+/* Horizon Clip:
+   - Generous top/left/right room so hair/ears/horns/hands NEVER clip when tilting or bouncing.
+   - ZERO bottom padding + overflow:hidden clips the flat-cut waist cleanly on the horizon line! */
+#pet-clip {
+  position: relative;
+  overflow: hidden;
+  padding: 24px 24px 0 24px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+#pet-rig {
+  transform-origin: 50% 96%;
+  will-change: transform;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+#pet-rig:active {
+  cursor: grabbing;
+}
+
+#pet-sprite {
+  height: 158px;
+  width: auto;
+  max-width: 210px;
+  object-fit: contain;
+  display: block;
+  /* 22px hidden waist bleed tucked strictly below the #pet-clip bottom horizon line! */
+  margin-bottom: -22px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+  transition: filter 0.3s ease;
+  pointer-events: none;
+}
+
+/* ===========================
+   Free Mode Mini Bar Counter Ledge
+   (Hides flat-cut waist naturally when floating in mid-air!)
+   =========================== */
+
+#bar-ledge {
+  display: none;
+  position: relative;
+  width: 174px;
+  height: 11px;
+  margin-top: -1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(28, 18, 42, 0.72), rgba(54, 30, 68, 0.94) 24%, rgba(64, 34, 78, 0.96) 50%, rgba(54, 30, 68, 0.94) 76%, rgba(28, 18, 42, 0.72));
+  border-top: 1.5px solid rgba(255, 152, 200, 0.78);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), 0 0 14px rgba(255, 121, 198, 0.25);
+  pointer-events: auto;
+  cursor: grab;
+  overflow: hidden;
+}
+
+#bar-ledge .ledge-glow {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 194, 224, 0.28), transparent);
+}
+
+body.mode-free #stage {
+  padding-bottom: 10px;
+}
+
+body.mode-free #bar-ledge {
+  display: block;
+}
+
+/* ===========================
+   Fullscreen Bottom-Bezel Peek Mode (Default Fullscreen!)
+   Waist sits flush on physical screen bottom edge; ducks down when idle!
+   =========================== */
+
+body.mode-fullscreen_bottom_peek #stage {
+  padding: 0 10px 0 10px;
+}
+
+body.mode-fullscreen_bottom_peek #pet-sprite {
+  height: 150px;
+  margin-bottom: -22px;
+}
+
+body.mode-fullscreen_bottom_peek.is-tucked #music-pill {
+  opacity: 0;
+  transform: translateY(14px) scale(0.92);
+  pointer-events: none;
+}
+
+body.mode-fullscreen_bottom_peek #clones-bar {
+  left: 8px;
+  max-width: calc(100% - 210px);
+}
+
+body.mode-fullscreen_bottom_peek.is-tucked #clones-bar {
+  opacity: 0.45;
+  transform: translateY(28px);
+}
+
+body.mode-fullscreen_bottom_peek.is-tucked #clones-bar:hover {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ===========================
+   Sideways 90deg Wall-Peek Modes
+   (fullscreen_side_peek & edge_right)
+   Rotated -90deg so flat-cut waist presses FLUSH against physical right bezel!
+   Bubbles, music pill & HUD stay 100% upright to the left!
+   =========================== */
+
+body.mode-fullscreen_side_peek #stage,
+body.mode-edge_right #stage {
+  padding: 0;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+body.mode-fullscreen_side_peek #main-pet-wrap,
+body.mode-edge_right #main-pet-wrap {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  height: 100%;
+  gap: 0;
+}
+
+body.mode-fullscreen_side_peek #pet-overlays,
+body.mode-edge_right #pet-overlays {
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  padding-right: 6px;
+  padding-left: 8px;
+  min-width: 0;
+  z-index: 6;
+}
+
+body.mode-fullscreen_side_peek #main-pet,
+body.mode-edge_right #main-pet {
+  position: relative;
+  width: 158px;
+  height: 224px;
+  flex-shrink: 0;
+}
+
+/* Rotate #pet-clip -90deg around bottom-right corner so its bottom horizon
+   runs vertically along right: 0 (flush against the right monitor bezel!).
+   Local +Y (ducking down) automatically becomes moving RIGHT into the wall! */
+body.mode-fullscreen_side_peek #pet-clip,
+body.mode-edge_right #pet-clip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 224px;
+  height: 158px;
+  padding: 20px 18px 0 18px;
+  transform-origin: 100% 100%;
+  transform: translateY(-158px) rotate(-90deg);
+}
+
+body.mode-fullscreen_side_peek #pet-sprite,
+body.mode-edge_right #pet-sprite {
+  height: 146px;
+  margin-bottom: -22px;
+}
+
+body.mode-fullscreen_side_peek #hud,
+body.mode-edge_right #hud {
+  right: calc(100% - 4px);
+  bottom: auto;
+  top: 50%;
+  transform: translate(6px, -50%);
+}
+
+body.mode-fullscreen_side_peek.show-hud #hud,
+body.mode-edge_right.show-hud #hud {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+body.mode-fullscreen_side_peek #bubble,
+body.mode-edge_right #bubble {
+  margin: 0 0 6px 0;
+  max-width: min(244px, calc(100vw - 178px));
+  border-radius: 14px 14px 4px 14px;
+}
+
+body.mode-fullscreen_side_peek #chat-bar,
+body.mode-edge_right #chat-bar {
+  margin: 0 0 6px 0;
+  width: min(244px, calc(100vw - 178px));
+}
+
+body.mode-fullscreen_side_peek #music-pill,
+body.mode-edge_right #music-pill {
+  margin: 0 0 4px 0;
+  max-width: min(236px, calc(100vw - 178px));
+  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Adaptive side-docked overlays when vertical headroom is tight (window near menu bar / stacked pills):
+   places speech bubble & chat input neatly BESIDE Fan Xun'er so NOTHING EVER clips off the top! */
+body.overlays-beside:not(.mode-fullscreen_side_peek):not(.mode-edge_right) #main-pet-wrap {
+  flex-direction: row;
+  align-items: flex-end;
+}
+
+body.overlays-beside:not(.mode-fullscreen_side_peek):not(.mode-edge_right) #main-pet-wrap.hud-right {
+  flex-direction: row-reverse;
+  align-items: flex-end;
+}
+
+body.overlays-beside:not(.mode-fullscreen_side_peek):not(.mode-edge_right) #pet-overlays {
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding-bottom: 12px;
+  margin-right: -8px;
+}
+
+body.overlays-beside:not(.mode-fullscreen_side_peek):not(.mode-edge_right) #main-pet-wrap.hud-right #pet-overlays {
+  align-items: flex-start;
+  margin-right: 0;
+  margin-left: -8px;
+}
+
+body.overlays-beside:not(.mode-fullscreen_side_peek):not(.mode-edge_right) #bubble {
+  margin: 0 0 6px 0;
+  max-width: min(248px, calc(100vw - 196px));
+}
+
+body.overlays-beside:not(.mode-fullscreen_side_peek):not(.mode-edge_right) #chat-bar {
+  margin: 0 0 6px 0;
+  width: min(238px, calc(100vw - 196px));
+}
+
+body.overlays-beside:not(.mode-fullscreen_side_peek):not(.mode-edge_right) #music-pill,
+body.overlays-beside:not(.mode-fullscreen_side_peek):not(.mode-edge_right) #timer-pill,
+body.overlays-beside:not(.mode-fullscreen_side_peek):not(.mode-edge_right) #jump-pill {
+  margin: 0 0 4px 0;
+  max-width: min(230px, calc(100vw - 196px));
+}
+
+body.mode-fullscreen_side_peek.is-tucked #music-pill,
+body.mode-edge_right.is-tucked #music-pill {
+  opacity: 0;
+  transform: translateX(18px) scale(0.92);
+  pointer-events: none;
+}
+
+body.mode-fullscreen_side_peek #ethanol-card,
+body.mode-edge_right #ethanol-card {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  margin-top: 4px;
+}
+
+body.mode-fullscreen_side_peek #clones-bar,
+body.mode-edge_right #clones-bar {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  flex-direction: row;
+  align-items: flex-end;
+  max-width: 210px;
+  gap: 6px;
+  transition: opacity 0.22s ease;
+}
+
+body.mode-fullscreen_side_peek.is-tucked #clones-bar {
+  opacity: 0.4;
+}
+
+body.mode-fullscreen_side_peek .clone-sprite,
+body.mode-edge_right .clone-sprite {
+  height: 54px;
+  margin-bottom: -8px;
+}
+
+/* ===========================
+   Multi-agent Herdr Clones Shelf
+   (Also horizon-clipped so clones never expose flat-cut waists!)
+   =========================== */
+
+#clones-bar {
+  position: absolute;
+  left: 14px;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 8px;
+  max-width: calc(100% - 220px);
+  overflow: visible;
+  z-index: 2;
+  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.clone-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+  cursor: pointer;
+  animation: pop-up 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.clone-clip {
+  overflow: hidden;
+  padding: 10px 8px 0 8px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.clone-sprite {
+  height: 82px;
+  width: auto;
+  max-width: 100px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+  margin-bottom: -12px;
+  transform-origin: 50% 95%;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: clone-idle-bob 2.8s ease-in-out infinite;
+  animation-delay: var(--clone-delay, 0ms);
+}
+
+.clone-item:hover .clone-sprite {
+  transform: translateY(-5px) scale(1.05);
+}
+
+.clone-item.status-working .clone-sprite {
+  animation: clone-work-bob 0.85s ease-in-out infinite;
+  animation-delay: var(--clone-delay, 0ms);
+}
+
+.clone-item.status-blocked .clone-sprite {
+  animation: clone-hop 1.4s ease-in-out infinite;
+  animation-delay: var(--clone-delay, 0ms);
+}
+
+.clone-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  background: rgba(30, 24, 42, 0.88);
+  border: 1px solid rgba(255, 140, 184, 0.5);
+  color: #ffe6f0;
+  white-space: nowrap;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  margin-bottom: -4px;
+  z-index: 2;
+}
+
+.clone-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.clone-dot.working { background: #8be9fd; box-shadow: 0 0 6px #8be9fd; animation: pulse 1.1s infinite; }
+.clone-dot.blocked { background: #ffb86c; box-shadow: 0 0 6px #ffb86c; animation: pulse 0.8s infinite; }
+.clone-dot.done    { background: #50fa7b; box-shadow: 0 0 6px #50fa7b; }
+.clone-dot.error   { background: #ff5555; box-shadow: 0 0 6px #ff5555; animation: pulse 0.6s infinite; }
+.clone-dot.idle    { background: #bd93f9; opacity: 0.8; }
+
+/* Visual tipsy / drunk / music glows */
+body.bac-tipsy #pet-sprite {
+  filter: drop-shadow(0 4px 12px rgba(255, 121, 198, 0.48));
+}
+
+body.bac-drunk #pet-sprite {
+  filter: drop-shadow(0 4px 16px rgba(255, 85, 130, 0.72));
+}
+
+body.bac-lifewater #pet-sprite {
+  filter: drop-shadow(0 4px 18px rgba(255, 120, 75, 0.82)) drop-shadow(0 0 10px rgba(255, 184, 108, 0.55));
+}
+
+body.music-playing:not(.state-error):not(.state-fatal) #pet-sprite {
+  filter: drop-shadow(0 4px 14px rgba(139, 233, 253, 0.38)) drop-shadow(0 4px 10px rgba(255, 121, 198, 0.38));
+}
+
+body.state-error #pet-sprite,
+body.state-fatal #pet-sprite {
+  filter: drop-shadow(0 4px 16px rgba(255, 70, 70, 0.78));
+}
+
+body.is-dragging #pet-sprite {
+  filter: drop-shadow(0 12px 22px rgba(255, 121, 198, 0.58)) drop-shadow(0 5px 10px rgba(0, 0, 0, 0.55));
+}
+
+body.is-dragging #bar-ledge {
+  box-shadow: 0 0 18px rgba(255, 121, 198, 0.7), 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+/* ===========================
+   Mini Now Playing Music Pill
+   =========================== */
+
+#music-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 236px;
+  margin-bottom: 4px;
+  margin-right: 16px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(24, 20, 36, 0.88);
+  border: 1px solid rgba(139, 233, 253, 0.52);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: pop-up 0.25s ease;
+  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.eq-bars span {
+  display: block;
+  width: 2.5px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #8be9fd, #ff79c6);
+  animation: eq-bounce var(--beat-ms, 520ms) ease-in-out infinite alternate;
+}
+
+.eq-bars span:nth-child(1) { height: 5px; animation-delay: 0ms; }
+.eq-bars span:nth-child(2) { height: 11px; animation-delay: 130ms; }
+.eq-bars span:nth-child(3) { height: 7px; animation-delay: 260ms; }
+
+body.audio-live .eq-bars span {
+  animation: none !important;
+  transition: height 55ms linear;
+}
+
+body.music-playing #pet-sprite {
+  filter:
+    drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45))
+    drop-shadow(0 0 calc(var(--audio-glow, 0) * 18px) rgba(255, 121, 198, calc(var(--audio-glow, 0) * 0.78)));
+}
+
+.music-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: #e9f9ff;
+}
+
+.music-btn {
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.music-btn:hover {
+  background: rgba(255, 121, 198, 0.38);
+  transform: scale(1.1);
+}
+
+/* Lightweight countdown timer pill */
+#timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 224px;
+  margin-bottom: 4px;
+  margin-right: 10px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(28, 20, 40, 0.9);
+  border: 1px solid rgba(255, 184, 108, 0.62);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: pop-up 0.24s ease;
+  font-size: 11px;
+}
+
+.timer-icon { font-size: 11px; flex-shrink: 0; }
+
+#timer-countdown {
+  font-weight: 800;
+  color: #ffd89b;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+#timer-label {
+  color: #fff2f8;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.timer-cancel {
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffd89b;
+  font-size: 11px;
+  line-height: 1;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.timer-cancel:hover {
+  background: rgba(255, 85, 85, 0.45);
+  color: #fff;
+}
+
+/* 1-click jump-to-finished-window pill */
+#jump-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  margin-bottom: 4px;
+  margin-right: 10px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: rgba(22, 30, 36, 0.92);
+  border: 1.5px solid rgba(80, 250, 123, 0.72);
+  box-shadow: 0 5px 18px rgba(80, 250, 123, 0.24), 0 4px 14px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: pop-up 0.24s ease, jump-pulse 2.2s ease-in-out infinite;
+  font-size: 11px;
+  color: #e6fff0;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+#jump-pill:hover {
+  transform: translateY(-1px) scale(1.03);
+  background: rgba(28, 44, 48, 0.96);
+}
+
+#jump-pill.reason-blocked {
+  border-color: rgba(255, 184, 108, 0.8);
+  box-shadow: 0 5px 18px rgba(255, 184, 108, 0.28), 0 4px 14px rgba(0, 0, 0, 0.45);
+  color: #fff3e0;
+}
+
+#jump-pill.reason-error {
+  border-color: rgba(255, 95, 109, 0.82);
+  box-shadow: 0 5px 18px rgba(255, 95, 109, 0.28), 0 4px 14px rgba(0, 0, 0, 0.45);
+  color: #ffe8ea;
+}
+
+.jump-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #50fa7b;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px #50fa7b;
+}
+
+#jump-pill.reason-blocked .jump-dot {
+  background: #ffb86c;
+  box-shadow: 0 0 8px #ffb86c;
+}
+
+#jump-pill.reason-error .jump-dot {
+  background: #ff5f6d;
+  box-shadow: 0 0 8px #ff5f6d;
+}
+
+#jump-label {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.jump-arrow {
+  font-weight: 800;
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+body.has-jump-target #pet-sprite {
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45)) drop-shadow(0 0 12px rgba(80, 250, 123, 0.42));
+}
+
+@keyframes jump-pulse {
+  0%, 100% { box-shadow: 0 5px 16px rgba(80, 250, 123, 0.2), 0 4px 14px rgba(0, 0, 0, 0.45); }
+  50% { box-shadow: 0 5px 22px rgba(80, 250, 123, 0.45), 0 4px 14px rgba(0, 0, 0, 0.45); }
+}
+
+/* Quick-Chat Input Bar (only visible when explicitly summoned) */
+#chat-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: min(244px, calc(100vw - 28px));
+  max-width: 100%;
+  margin-bottom: 4px;
+  margin-right: 10px;
+  padding: 5px 6px 5px 10px;
+  border-radius: 999px;
+  background: rgba(20, 16, 32, 0.95);
+  border: 1.5px solid rgba(255, 121, 198, 0.78);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 14px rgba(255, 121, 198, 0.25);
+  pointer-events: auto;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: pop-up 0.18s ease;
+}
+
+#chat-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #fff6fb;
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+#chat-input::placeholder {
+  color: rgba(255, 224, 240, 0.48);
+  font-size: 11px;
+}
+
+#btn-chat-send {
+  border: none;
+  background: rgba(255, 121, 198, 0.28);
+  color: #fff;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, transform 0.1s ease;
+}
+
+#btn-chat-send:hover {
+  background: rgba(255, 121, 198, 0.52);
+  transform: scale(1.06);
+}
+
+/* ===========================
+   Speech Bubble
+   =========================== */
+
+#bubble {
+  position: relative;
+  max-width: min(264px, calc(100vw - 28px));
+  margin-bottom: 4px;
+  margin-right: 12px;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: rgba(24, 20, 34, 0.92);
+  border: 1.5px solid rgba(255, 140, 184, 0.65);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #fff2f8;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 6;
+  animation: bubble-in 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+#bubble.tone-error {
+  border-color: rgba(255, 85, 85, 0.85);
+  background: rgba(45, 16, 24, 0.94);
+}
+
+#bubble.tone-success {
+  border-color: rgba(80, 250, 123, 0.8);
+  background: rgba(18, 36, 28, 0.92);
+}
+
+#bubble.tone-ethanol {
+  border-color: rgba(255, 184, 108, 0.9);
+  background: rgba(48, 22, 16, 0.95);
+}
+
+/* ===========================
+   Hover HUD
+   =========================== */
+
+#hud {
+  position: absolute;
+  right: calc(100% - 14px);
+  bottom: 20px;
+  width: 142px;
+  padding: 7px 9px;
+  border-radius: 11px;
+  background: rgba(24, 20, 34, 0.88);
+  border: 1px solid rgba(255, 140, 184, 0.45);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  opacity: 0;
+  transform: translateX(6px);
+  pointer-events: none;
+  z-index: 8;
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+body.show-hud #hud {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Flip HUD & bubble side when patrolling near left edge of Kitty bar */
+#main-pet-wrap.hud-right {
+  align-items: flex-start;
+}
+
+#main-pet-wrap.hud-right #pet-overlays {
+  align-items: flex-start;
+}
+
+#main-pet-wrap.hud-right #hud {
+  right: auto;
+  left: calc(100% - 14px);
+  transform: translateX(-6px);
+}
+
+body.show-hud #main-pet-wrap.hud-right #hud {
+  transform: translateX(0);
+}
+
+#main-pet-wrap.hud-right #bubble {
+  margin-right: 0;
+  margin-left: 12px;
+  border-radius: 14px 14px 14px 4px;
+}
+
+#main-pet-wrap.hud-right #chat-bar,
+#main-pet-wrap.hud-right #music-pill,
+#main-pet-wrap.hud-right #timer-pill,
+#main-pet-wrap.hud-right #jump-pill {
+  margin-right: 0;
+  margin-left: 10px;
+}
+
+.hud-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.hud-label { color: #ff9ece; }
+#hud-bac-val { color: #f8f8f2; font-variant-numeric: tabular-nums; }
+
+.bac-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  margin-bottom: 5px;
+}
+
+#hud-bac-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff9ece, #ff5c8a);
+  transition: width 0.35s ease, background 0.35s ease;
+}
+
+.hud-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  color: rgba(248, 248, 242, 0.78);
+  gap: 4px;
+}
+
+#hud-state-badge {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(255, 140, 184, 0.22);
+  color: #ffc2de;
+  font-weight: 600;
+}
+
+.hud-magpie {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 10px;
+  color: #a9e9ff;
+}
+
+#hud-magpie-model {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#hud-magpie-cost {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #ffd89b;
+}
+
+#hud-magpie.quota-warn #hud-magpie-cost {
+  color: #ff6b81;
+}
+
+/* ===========================
+   99.5% Ethanol Warning Card
+   =========================== */
+
+#ethanol-card {
+  position: absolute;
+  right: calc(100% - 6px);
+  bottom: 84px;
+  width: 96px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(28, 18, 28, 0.94);
+  border: 1.5px solid #ffb86c;
+  box-shadow: 0 8px 20px rgba(255, 85, 85, 0.38);
+  pointer-events: auto;
+  cursor: pointer;
+  animation: pop-up 0.3s ease, pulse-border 1.5s infinite;
+}
+
+#main-pet-wrap.hud-right #ethanol-card {
+  right: auto;
+  left: calc(100% - 6px);
+}
+
+#ethanol-card img {
+  width: 100%;
+  height: 76px;
+  object-fit: cover;
+  display: block;
+}
+
+.ethanol-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-align: center;
+  padding: 3px 4px;
+  color: #ffd89b;
+  background: rgba(40, 16, 20, 0.95);
+}
+
+/* Mini-TV easter egg card for fan_59.gif (keeps opaque pink-bg video neatly framed!) */
+#dance-tv {
+  width: 178px;
+  margin-bottom: 6px;
+  margin-right: 12px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(24, 18, 34, 0.94);
+  border: 1.5px solid rgba(255, 140, 184, 0.78);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), 0 0 14px rgba(255, 121, 198, 0.25);
+  pointer-events: auto;
+  cursor: pointer;
+  animation: pop-up 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  z-index: 7;
+}
+
+.dance-tv-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ffd1e6;
+  background: rgba(34, 22, 46, 0.96);
+}
+
+#btn-dance-close {
+  border: none;
+  background: transparent;
+  color: rgba(255, 220, 238, 0.78);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+#btn-dance-close:hover {
+  color: #fff;
+}
+
+#dance-tv-img {
+  width: 100%;
+  height: 100px;
+  object-fit: cover;
+  display: block;
+}
+
+/* ===========================
+   Particles
+   =========================== */
+
+#particles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 9;
+}
+
+.particle {
+  position: absolute;
+  font-size: 16px;
+  animation: float-up 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+/* ===========================
+   Context Menu
+   =========================== */
+
+#context-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 198px;
+  max-height: calc(100vh - 12px);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(24, 20, 36, 0.96);
+  border: 1px solid rgba(255, 140, 184, 0.55);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.menu-header {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ff9ece;
+  padding: 4px 8px 6px;
+}
+
+.menu-sublabel {
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(255, 194, 222, 0.65);
+  padding: 2px 8px 3px;
+}
+
+#context-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: #f8f8f2;
+  font-size: 12px;
+  padding: 5.5px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+#context-menu button:hover {
+  background: rgba(255, 140, 184, 0.24);
+}
+
+#context-menu button.active {
+  background: rgba(255, 140, 184, 0.22);
+  color: #ffd1e6;
+  font-weight: 600;
+}
+
+.menu-sep {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 4px 4px;
+}
+
+/* Grounded anti-sedentary wiggle along window/screen rim (NEVER floating in mid-air!) */
+#wiggle-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9000;
+}
+
+#wiggle-runner {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+  will-change: transform;
+}
+
+#wiggle-clip {
+  overflow: hidden;
+  padding: 12px 16px 0 16px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+#wiggle-sprite {
+  height: 146px;
+  width: auto;
+  margin-bottom: -10px;
+  transform-origin: 50% 95%;
+  filter: drop-shadow(0 6px 14px rgba(255, 92, 138, 0.45));
+  cursor: pointer;
+}
+
+#wiggle-bubble {
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(28, 18, 36, 0.95);
+  border: 2px solid #ff79c6;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  max-width: 280px;
+  text-align: center;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+#wiggle-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff2f8;
+  line-height: 1.45;
+  margin-bottom: 8px;
+}
+
+.wiggle-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.wiggle-actions button {
+  border: none;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.wiggle-actions button:hover {
+  transform: scale(1.05);
+}
+
+#btn-wiggle-drink {
+  background: linear-gradient(135deg, #ff79c6, #ff5555);
+  color: #fff;
+}
+
+#btn-wiggle-snooze {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8f8f2;
+}
+
+/* ===========================
+   Keyframes (All clamped inside bleed so clones NEVER float!)
+   =========================== */
+
+@keyframes pop-up {
+  from { opacity: 0; transform: translateY(14px) scale(0.84); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes bubble-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.9); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes clone-idle-bob {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50%      { transform: translateY(-2.5px) scale(0.99, 1.025); }
+}
+
+@keyframes clone-work-bob {
+  0%, 100% { transform: translateY(0) rotate(-1.8deg); }
+  50%      { transform: translateY(-4px) rotate(1.8deg); }
+}
+
+@keyframes clone-hop {
+  0%, 60%, 100% { transform: translateY(0) scale(1, 1); }
+  22%           { transform: translateY(-6px) scale(0.96, 1.06); }
+  42%           { transform: translateY(1px) scale(1.04, 0.96); }
+}
+
+@keyframes float-up {
+  0%   { opacity: 1; transform: translate(0, 0) scale(0.8) rotate(0deg); }
+  100% { opacity: 0; transform: translate(var(--drift-x, 0px), -58px) scale(1.25) rotate(var(--drift-rot, 12deg)); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.45; transform: scale(0.8); }
+}
+
+@keyframes pulse-border {
+  0%, 100% { box-shadow: 0 0 10px rgba(255, 184, 108, 0.45); }
+  50%      { box-shadow: 0 0 22px rgba(255, 85, 85, 0.8); }
+}
+
+@keyframes eq-bounce {
+  0%   { height: 3px; opacity: 0.65; }
+  100% { height: 12px; opacity: 1; }
+}

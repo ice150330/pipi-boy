@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>📜 梵醺儿 · 今日酒馆收工账单</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", sans-serif;
+      background: radial-gradient(circle at top, #271b36 0%, #130f1c 75%);
+      color: #f8f8f2;
+      padding: 18px 18px 24px;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .receipt {
+      position: relative;
+      background: linear-gradient(180deg, rgba(35, 27, 49, 0.96) 0%, rgba(24, 19, 34, 0.98) 100%);
+      border: 1.5px solid rgba(255, 140, 184, 0.42);
+      border-radius: 18px;
+      padding: 20px 20px 18px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), 0 0 28px rgba(255, 121, 198, 0.12);
+      overflow: hidden;
+    }
+
+    .receipt::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, #ff79c6, #bd93f9, #8be9fd);
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .pet-thumb {
+      width: 58px;
+      height: 58px;
+      border-radius: 14px;
+      background: rgba(255, 121, 198, 0.12);
+      border: 1px solid rgba(255, 140, 184, 0.4);
+      object-fit: contain;
+      padding: 3px;
+    }
+
+    .brand h1 {
+      font-size: 16.5px;
+      font-weight: 800;
+      color: #ffe6f2;
+      letter-spacing: 0.4px;
+    }
+
+    .brand .meta {
+      font-size: 11px;
+      color: rgba(248, 248, 242, 0.62);
+      margin-top: 2px;
+    }
+
+    .stamp {
+      flex-shrink: 0;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      border: 2px dashed rgba(255, 121, 198, 0.85);
+      background: radial-gradient(circle, rgba(255, 85, 130, 0.28), rgba(255, 121, 198, 0.08));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #ffb3d9;
+      transform: rotate(-12deg);
+      box-shadow: 0 0 16px rgba(255, 121, 198, 0.22);
+    }
+
+    .rank-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 11px;
+      background: rgba(255, 121, 198, 0.13);
+      border: 1px solid rgba(255, 140, 184, 0.35);
+      margin-bottom: 14px;
+    }
+
+    .rank-label { font-size: 11px; color: rgba(255, 220, 238, 0.78); }
+    .rank-title { font-size: 14.5px; font-weight: 800; color: #fff0f7; }
+
+    .dashed {
+      border: none;
+      border-top: 1px dashed rgba(255, 140, 184, 0.28);
+      margin: 12px 0;
+    }
+
+    .lines { display: flex; flex-direction: column; gap: 7px; }
+    .line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      font-size: 12.5px;
+      gap: 8px;
+    }
+    .line .k { color: rgba(248, 248, 242, 0.72); flex-shrink: 0; }
+    .line .dots {
+      flex: 1;
+      border-bottom: 1px dotted rgba(255, 255, 255, 0.16);
+      margin: 0 4px;
+      transform: translateY(-3px);
+    }
+    .line .v {
+      font-weight: 700;
+      color: #fff2f8;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      max-width: 58%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .v.accent { color: #8be9fd; }
+    .v.green { color: #50fa7b; }
+    .v.pink { color: #ff9ece; }
+
+    .remark-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(15, 12, 24, 0.65);
+      border: 1px solid rgba(189, 147, 249, 0.32);
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #f3e8ff;
+    }
+    .remark-head {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #bd93f9;
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .notes-list {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .note-item {
+      font-size: 11px;
+      color: rgba(248, 248, 242, 0.72);
+      padding-left: 8px;
+      border-left: 2px solid rgba(255, 140, 184, 0.45);
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    button {
+      flex: 1;
+      border: 1px solid rgba(255, 140, 184, 0.45);
+      background: rgba(255, 121, 198, 0.18);
+      color: #fff2f8;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.16s ease, transform 0.1s ease;
+    }
+    button:hover { background: rgba(255, 121, 198, 0.34); }
+    button:active { transform: scale(0.98); }
+    button.secondary {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+  </style>
+</head>
+<body>
+  <div class="receipt">
+    <div class="top-bar">
+      <div class="brand">
+        <img class="pet-thumb" src="/assets/gifs/fan_03.gif" alt="梵醺儿" />
+        <div>
+          <h1>🍷 梵醺儿酒馆 · 收工账单</h1>
+          <div id="rc-meta" class="meta">加载中…</div>
+        </div>
+      </div>
+      <div id="rc-stamp" class="stamp">微醺</div>
+    </div>
+
+    <div class="rank-banner">
+      <span class="rank-label">今日酒馆称号</span>
+      <span id="rc-rank" class="rank-title">🍷 微醺常客</span>
+    </div>
+
+    <div class="lines">
+      <div class="line"><span class="k">⏱ 陪伴专注时长</span><span class="dots"></span><span id="rc-time" class="v accent">0 分钟</span></div>
+      <div class="line"><span class="k">🔥 今日消耗 Token</span><span class="dots"></span><span id="rc-tokens" class="v">0</span></div>
+      <div class="line"><span class="k">💸 Magpie 账单</span><span class="dots"></span><span id="rc-cost" class="v pink">$0.00</span></div>
+      <div class="line"><span class="k">🤖 主力模型</span><span class="dots"></span><span id="rc-model" class="v">—</span></div>
+      <div class="line"><span class="k">📦 提交 / 报错</span><span class="dots"></span><span id="rc-work" class="v green">0 次 / 0 次</span></div>
+      <div class="line"><span class="k">🍷 喝酒 / 峰值醉酒度</span><span class="dots"></span><span id="rc-drink" class="v pink">0 杯 · 0%</span></div>
+      <div class="line"><span class="k">🎵 今日单曲循环</span><span class="dots"></span><span id="rc-song" class="v">—</span></div>
+      <div class="line"><span class="k">⏱ 完成倒计时</span><span class="dots"></span><span id="rc-timers" class="v">0 个</span></div>
+    </div>
+
+    <hr class="dashed" />
+
+    <div class="remark-box">
+      <div class="remark-head">
+        <span>💬 梵醺儿收工点评</span>
+        <span id="rc-days">相伴第 1 天</span>
+      </div>
+      <div id="rc-remark">收工辛苦啦，喝口温水早点休息～</div>
+    </div>
+
+    <div id="rc-notes" class="notes-list"></div>
+
+    <div class="actions">
+      <button id="btn-llm-remark" type="button">✨ 让醺儿写一句</button>
+      <button id="btn-copy" class="secondary" type="button">📋 复制战报</button>
+      <button id="btn-refresh" class="secondary" type="button" style="flex:0.55;">🔄 刷新</button>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let receiptData = null;
+
+    function fmtTokens(n) {
+      if (!n) return "0";
+      if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+      if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+      return String(n);
+    }
+
+    function fmtDuration(mins) {
+      if (mins < 60) return `${mins} 分钟`;
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
+    }
+
+    function render(r) {
+      receiptData = r;
+      $("rc-meta").textContent = `${r.date} · 出单 ${r.generatedAt}`;
+      $("rc-stamp").textContent = r.stamp || "微醺";
+      $("rc-rank").textContent = r.rank || "🍷 微醺常客";
+      $("rc-time").textContent = fmtDuration(r.activeMinutes || 0);
+      $("rc-tokens").textContent = fmtTokens(r.totalTokens || 0);
+      $("rc-cost").textContent = `$${Number(r.todayCostUsd || 0).toFixed(3)}`;
+      $("rc-model").textContent = r.topModel || "—";
+      $("rc-work").textContent = `${r.commits || 0} 次提交 · ${r.errors || 0} 次报错`;
+      $("rc-drink").textContent = `${r.drinks || 0} 杯 · 峰值 ${r.peakBac || 0}%`;
+      $("rc-song").textContent = r.topSong
+        ? `《${r.topSong.title}》${r.topSong.artist ? " - " + r.topSong.artist : ""}`
+        : "安静无伴奏";
+      $("rc-timers").textContent = `${r.timersDone || 0} 个`;
+      $("rc-days").textContent = `相伴第 ${r.totalDaysTogether || 1} 天`;
+      $("rc-remark").textContent = r.remark || "";
+
+      const notesEl = $("rc-notes");
+      notesEl.innerHTML = "";
+      if (Array.isArray(r.recentNotes) && r.recentNotes.length > 0) {
+        for (const n of r.recentNotes) {
+          const d = document.createElement("div");
+          d.className = "note-item";
+          d.textContent = `📓 ${n.text}`;
+          notesEl.appendChild(d);
+        }
+      }
+    }
+
+    async function loadReceipt() {
+      const res = await fetch("/receipt");
+      const data = await res.json();
+      if (data?.receipt) render(data.receipt);
+    }
+
+    $("btn-llm-remark").addEventListener("click", async () => {
+      const btn = $("btn-llm-remark");
+      btn.disabled = true;
+      btn.textContent = "思考中…";
+      try {
+        const res = await fetch("/receipt/comment", { method: "POST" });
+        const data = await res.json();
+        if (data?.comment) {
+          $("rc-remark").textContent = data.comment;
+          if (receiptData) receiptData.remark = data.comment;
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ 让醺儿写一句";
+      }
+    });
+
+    $("btn-copy").addEventListener("click", async () => {
+      if (!receiptData) return;
+      const r = receiptData;
+      const text = [
+        `🍷 梵醺儿酒馆 · 收工账单 (${r.date})`,
+        `称号：${r.rank}`,
+        `⏱ 专注时长：${fmtDuration(r.activeMinutes || 0)}`,
+        `🔥 Token / 费用：${fmtTokens(r.totalTokens || 0)} · $${Number(r.todayCostUsd || 0).toFixed(3)}`,
+        `🤖 主力模型：${r.topModel || "—"}`,
+        `🍷 喝酒 / 峰值醉酒度：${r.drinks || 0} 杯 · ${r.peakBac || 0}%`,
+        r.topSong ? `🎵 单曲循环：《${r.topSong.title}》` : "",
+        `💬 梵醺儿：${$("rc-remark").textContent}`
+      ].filter(Boolean).join("\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        $("btn-copy").textContent = "✓ 已复制";
+        setTimeout(() => { $("btn-copy").textContent = "📋 复制战报"; }, 1600);
+      } catch {}
+    });
+
+    $("btn-refresh").addEventListener("click", loadReceipt);
+    loadReceipt();
+  </script>
+</body>
+</html>

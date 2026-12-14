@@ -1,0 +1,33 @@
+# Build outputs & compiled macOS app bundle
+build/
+*.app/
+*.dSYM/
+
+# Runtime state, logs, personal settings & private memory (may contain API keys)
+config/user-settings.json
+config/bac-state.json
+config/memory.json
+*.log
+*.pid
+
+# Dependencies & caches
+node_modules/
+.bun/
+.swiftpm/
+*.tsbuildinfo
+
+# macOS & editor clutter
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment & secrets
+.env
+.env.*
+!.env.example

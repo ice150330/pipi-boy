@@ -1,0 +1,14 @@
+{
+  "name": "fan-soule",
+  "version": "0.1.0",
+  "description": "梵醺儿（六妹）Vibe Coding 桌宠 — 深度联动 Kitty / Herdr / Pi / OMP",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:mac": "bash macos/build.sh",
+    "daemon": "bun run daemon/server.ts",
+    "start": "bash bin/fan-soule start",
+    "stop": "bash bin/fan-soule stop",
+    "install:hooks": "bash integrations/install-integrations.sh"
+  }
+}

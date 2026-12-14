@@ -1,0 +1,970 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🎲 万魔殿轮盘拼酒 · 梵醺儿</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", sans-serif;
+      background: radial-gradient(circle at top, #2c183b 0%, #130e1c 74%);
+      color: #f8f8f2;
+      padding: 14px 16px 20px;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand h1 {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: #ffe6f2;
+      letter-spacing: 0.3px;
+    }
+    .career-pill {
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255, 121, 198, 0.14);
+      border: 1px solid rgba(255, 140, 184, 0.34);
+      color: #ffc6e3;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 140, 184, 0.18);
+    }
+    .tab-btn {
+      border: none;
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: rgba(248, 248, 242, 0.68);
+      background: transparent;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(255, 121, 198, 0.32), rgba(189, 147, 249, 0.32));
+      color: #fff2f8;
+      box-shadow: 0 2px 12px rgba(255, 121, 198, 0.22);
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    /* Pet Stage Header */
+    .dealer-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: linear-gradient(180deg, rgba(38, 25, 54, 0.94), rgba(22, 16, 33, 0.96));
+      border: 1.5px solid rgba(255, 121, 198, 0.36);
+      border-radius: 16px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .dealer-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: linear-gradient(90deg, #ff79c6, #bd93f9, #ff5555);
+    }
+    .dealer-avatar-wrap {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      flex-shrink: 0;
+      border-radius: 14px;
+      background: radial-gradient(circle, rgba(255, 121, 198, 0.2), rgba(16, 12, 24, 0.8));
+      border: 1px solid rgba(255, 140, 184, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .dealer-avatar-wrap img {
+      width: 74px;
+      height: 74px;
+      object-fit: contain;
+    }
+    .dealer-dialog { flex: 1; min-width: 0; }
+    .dealer-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .dealer-name {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #ff9ece;
+    }
+    .bac-chip {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 85, 85, 0.16);
+      border: 1px solid rgba(255, 121, 198, 0.35);
+      color: #ffd1e6;
+      font-variant-numeric: tabular-nums;
+    }
+    .dealer-line {
+      font-size: 12.5px;
+      line-height: 1.48;
+      color: #fff0f7;
+    }
+
+    /* HP Row */
+    .hp-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .hp-box {
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 8px 10px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .hp-box.is-turn {
+      border-color: rgba(255, 121, 198, 0.72);
+      box-shadow: 0 0 16px rgba(255, 121, 198, 0.2);
+    }
+    .hp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: rgba(248, 248, 242, 0.78);
+      margin-bottom: 5px;
+    }
+    .turn-tag {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 121, 198, 0.26);
+      color: #ffe6f2;
+    }
+    .hearts {
+      font-size: 17px;
+      letter-spacing: 3px;
+    }
+
+    /* Chamber */
+    .table-box {
+      background: rgba(20, 14, 31, 0.85);
+      border: 1px solid rgba(189, 147, 249, 0.28);
+      border-radius: 14px;
+      padding: 11px 12px;
+      margin-bottom: 10px;
+    }
+    .table-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      margin-bottom: 9px;
+    }
+    .round-badge {
+      font-weight: 800;
+      color: #bd93f9;
+    }
+    .shell-counts {
+      display: flex;
+      gap: 8px;
+      font-weight: 700;
+    }
+    .cnt-live { color: #ff79c6; }
+    .cnt-blank { color: #8be9fd; }
+
+    .cups-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 64px;
+      flex-wrap: wrap;
+    }
+    .cup {
+      position: relative;
+      width: 58px;
+      height: 62px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transition: transform 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+    }
+    .cup.current {
+      border-color: #ff79c6;
+      background: rgba(255, 121, 198, 0.14);
+      transform: translateY(-3px) scale(1.06);
+      box-shadow: 0 6px 18px rgba(255, 121, 198, 0.26);
+    }
+    .cup.current.doubled {
+      border-color: #ff5555;
+      box-shadow: 0 0 20px rgba(255, 85, 85, 0.55);
+      animation: pulseRed 0.9s infinite alternate;
+    }
+    @keyframes pulseRed {
+      from { transform: translateY(-3px) scale(1.05); }
+      to { transform: translateY(-5px) scale(1.1); }
+    }
+    .cup.consumed {
+      opacity: 0.34;
+      transform: scale(0.92);
+    }
+    .cup.live { border-color: rgba(255, 85, 130, 0.65); }
+    .cup.blank { border-color: rgba(139, 233, 253, 0.65); }
+    .cup-emoji { font-size: 22px; line-height: 1; }
+    .cup-tag {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: rgba(248, 248, 242, 0.78);
+    }
+    .cup-pointer {
+      position: absolute;
+      top: -9px;
+      font-size: 10px;
+      background: #ff79c6;
+      color: #160f21;
+      font-weight: 900;
+      padding: 0 5px;
+      border-radius: 999px;
+    }
+
+    .outcome-strip {
+      margin-top: 9px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 11.5px;
+      color: #f3e8ff;
+      text-align: center;
+      min-height: 30px;
+    }
+
+    /* Items */
+    .items-section {
+      margin-bottom: 10px;
+    }
+    .section-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: rgba(248, 248, 242, 0.65);
+      margin-bottom: 6px;
+    }
+    .items-row {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .item-btn {
+      flex: 1;
+      min-width: 112px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 9px;
+      border-radius: 10px;
+      border: 1px solid rgba(189, 147, 249, 0.36);
+      background: rgba(189, 147, 249, 0.12);
+      color: #f8f8f2;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .item-btn:hover:not(:disabled) {
+      background: rgba(189, 147, 249, 0.25);
+      border-color: #ff79c6;
+      transform: translateY(-1px);
+    }
+    .item-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .items-empty {
+      font-size: 11.5px;
+      color: rgba(248, 248, 242, 0.45);
+      padding: 6px 2px;
+    }
+
+    /* Main Duel Actions */
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .big-btn {
+      border: none;
+      border-radius: 13px;
+      padding: 12px 10px;
+      font-size: 13.5px;
+      font-weight: 800;
+      cursor: pointer;
+      color: #fff;
+      transition: transform 0.15s ease, filter 0.15s ease, opacity 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .big-btn small {
+      font-size: 10.5px;
+      font-weight: 500;
+      opacity: 0.85;
+    }
+    .big-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+    .big-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-self {
+      background: linear-gradient(135deg, #4b3a72, #7a4ea8);
+      border: 1px solid rgba(189, 147, 249, 0.55);
+    }
+    .btn-pet {
+      background: linear-gradient(135deg, #d63b8a, #ff5f8f);
+      border: 1px solid rgba(255, 160, 205, 0.65);
+      box-shadow: 0 6px 18px rgba(255, 95, 143, 0.26);
+    }
+    .btn-start {
+      width: 100%;
+      background: linear-gradient(135deg, #ff79c6, #bd93f9);
+      color: #160e22;
+      border: none;
+      border-radius: 13px;
+      padding: 12px 14px;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(255, 121, 198, 0.28);
+      margin-bottom: 10px;
+    }
+    .btn-start:hover { filter: brightness(1.06); }
+
+    /* Log */
+    .log-box {
+      background: rgba(10, 8, 18, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 8px 10px;
+      max-height: 118px;
+      overflow-y: auto;
+      font-size: 11px;
+      line-height: 1.55;
+      color: rgba(248, 248, 242, 0.74);
+    }
+    .log-entry { padding: 2px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.05); }
+    .log-entry:last-child { border-bottom: none; }
+    .log-time { color: rgba(255, 158, 206, 0.55); margin-right: 5px; font-variant-numeric: tabular-nums; }
+
+    /* Decision Wheel Panel */
+    .decision-card {
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 140, 184, 0.24);
+      border-radius: 15px;
+      padding: 13px;
+    }
+    .preset-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .preset-chip {
+      border: 1px solid rgba(255, 140, 184, 0.34);
+      background: rgba(255, 121, 198, 0.1);
+      color: #ffd7eb;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .preset-chip:hover { background: rgba(255, 121, 198, 0.24); }
+    .field-label {
+      display: block;
+      font-size: 11px;
+      color: rgba(248, 248, 242, 0.68);
+      margin-bottom: 4px;
+    }
+    .text-in, .area-in {
+      width: 100%;
+      background: rgba(16, 12, 26, 0.85);
+      border: 1px solid rgba(255, 140, 184, 0.3);
+      border-radius: 10px;
+      color: #fff;
+      padding: 8px 10px;
+      font-size: 12.5px;
+      outline: none;
+      font-family: inherit;
+      margin-bottom: 10px;
+    }
+    .area-in { min-height: 76px; resize: vertical; line-height: 1.5; }
+    .text-in:focus, .area-in:focus { border-color: #ff79c6; }
+
+    .wheel-stage {
+      position: relative;
+      width: 210px;
+      height: 210px;
+      margin: 6px auto 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .wheel-pointer {
+      position: absolute;
+      top: -6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0; height: 0;
+      border-left: 10px solid transparent;
+      border-right: 10px solid transparent;
+      border-top: 18px solid #ff79c6;
+      filter: drop-shadow(0 2px 6px rgba(255, 121, 198, 0.8));
+      z-index: 4;
+    }
+    #wheel-svg {
+      width: 204px;
+      height: 204px;
+      border-radius: 50%;
+      box-shadow: 0 0 26px rgba(255, 121, 198, 0.25), inset 0 0 0 3px rgba(255, 140, 184, 0.5);
+      transition: transform 2.6s cubic-bezier(0.14, 0.85, 0.2, 1);
+    }
+    .wheel-hub {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: #1a1228;
+      border: 2px solid #ff9ece;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      z-index: 3;
+      box-shadow: 0 0 12px rgba(255, 121, 198, 0.45);
+    }
+    .verdict-box {
+      margin-top: 8px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 121, 198, 0.12);
+      border: 1px solid rgba(255, 140, 184, 0.36);
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #fff0f7;
+      display: none;
+    }
+    .verdict-box.show { display: block; }
+    .verdict-choice {
+      font-size: 15px;
+      font-weight: 900;
+      color: #8be9fd;
+      margin-bottom: 4px;
+    }
+
+    .footer-links {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+      font-size: 11px;
+      color: rgba(248, 248, 242, 0.55);
+    }
+    .link-btn {
+      background: none;
+      border: none;
+      color: #ff9ece;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .link-btn:hover { text-decoration: underline; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <h1>🎲 万魔殿轮盘拼酒小酒局</h1>
+    </div>
+    <div id="career-pill" class="career-pill">战绩 0胜 0负 · 连胜 0</div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="duel" type="button">🥃 经典拼酒对决</button>
+    <button class="tab-btn" data-tab="decide" type="button">🔮 酒魔决断轮盘</button>
+  </div>
+
+  <!-- TAB 1: Classic Drinking Roulette -->
+  <div id="panel-duel" class="panel active">
+    <div class="dealer-card">
+      <div class="dealer-avatar-wrap">
+        <img id="dealer-gif" src="/assets/gifs/fan_32.gif" alt="梵醺儿" />
+      </div>
+      <div class="dealer-dialog">
+        <div class="dealer-meta">
+          <span class="dealer-name">🍷 荷官 · 梵醺儿</span>
+          <span id="bac-chip" class="bac-chip">BAC 0%</span>
+        </div>
+        <div id="dealer-line" class="dealer-line">达令～要不要来一局万魔殿轮盘拼酒？桌上有烈酒也有冰水，输了可要把灵魂押给我哦♪</div>
+      </div>
+    </div>
+
+    <div class="hp-grid">
+      <div id="box-user-hp" class="hp-box is-turn">
+        <div class="hp-head">
+          <span>🧑 达令清醒值</span>
+          <span id="tag-user-turn" class="turn-tag hidden">你的回合</span>
+        </div>
+        <div id="user-hearts" class="hearts">❤️❤️❤️</div>
+      </div>
+      <div id="box-pet-hp" class="hp-box">
+        <div class="hp-head">
+          <span>😈 醺儿清醒值</span>
+          <span id="tag-pet-turn" class="turn-tag hidden">醺儿思考中…</span>
+        </div>
+        <div id="pet-hearts" class="hearts">😈😈😈</div>
+      </div>
+    </div>
+
+    <div class="table-box">
+      <div class="table-head">
+        <span id="round-badge" class="round-badge">尚未开局</span>
+        <div class="shell-counts">
+          <span id="cnt-live" class="cnt-live">🔥 烈酒 -</span>
+          <span id="cnt-blank" class="cnt-blank">🧊 清水 -</span>
+        </div>
+      </div>
+      <div id="cups-row" class="cups-row">
+        <div class="cup"><span class="cup-emoji">🍸</span><span class="cup-tag">待装杯</span></div>
+        <div class="cup"><span class="cup-emoji">🍸</span><span class="cup-tag">待装杯</span></div>
+        <div class="cup"><span class="cup-emoji">🍸</span><span class="cup-tag">待装杯</span></div>
+        <div class="cup"><span class="cup-emoji">🍸</span><span class="cup-tag">待装杯</span></div>
+      </div>
+      <div id="outcome-strip" class="outcome-strip">点击下方「开一局」由醺儿亲自洗杯装弹（结果实时同步桌面醺儿！）</div>
+    </div>
+
+    <button id="btn-start" class="btn-start" type="button">🎲 坐上酒桌 · 开一局轮盘拼酒</button>
+
+    <div id="duel-controls" class="hidden">
+      <div class="items-section">
+        <div class="section-label">
+          <span>🎒 你的酒桌道具（点一下立即使用）</span>
+          <span id="pet-items-info">醺儿道具：0</span>
+        </div>
+        <div id="items-row" class="items-row"></div>
+      </div>
+
+      <div class="action-row">
+        <button id="btn-drink-self" class="big-btn btn-self" type="button">
+          <span>🥃 自己干了</span>
+          <small>喝到清水可继续连击</small>
+        </button>
+        <button id="btn-drink-pet" class="big-btn btn-pet" type="button">
+          <span>🍷 敬给醺儿</span>
+          <small>命中烈酒灌晕她 + 涨 BAC</small>
+        </button>
+      </div>
+    </div>
+
+    <div id="log-box" class="log-box">
+      <div class="log-entry">规则：每轮随机装入烈酒🔥与清水🧊。自饮到清水可获得连击回合；敬给醺儿命中烈酒则扣其清醒值并暴涨真实醉酒度！</div>
+    </div>
+  </div>
+
+  <!-- TAB 2: Decision Wheel -->
+  <div id="panel-decide" class="panel">
+    <div class="decision-card">
+      <div class="preset-row">
+        <button class="preset-chip" data-preset="dinner" type="button">🍜 今晚吃啥</button>
+        <button class="preset-chip" data-preset="code" type="button">💻 重构还是先凑合</button>
+        <button class="preset-chip" data-preset="rest" type="button">🌙 再写20分钟还是睡觉</button>
+        <button class="preset-chip" data-preset="drink" type="button">🍸 今晚喝哪杯</button>
+      </div>
+      <label class="field-label" for="dec-topic">纠结主题</label>
+      <input id="dec-topic" class="text-in" type="text" value="今晚吃啥" placeholder="输入你想让醺儿拍板的事…" />
+      <label class="field-label" for="dec-options">候选选项（每行一个，2~8 个）</label>
+      <textarea id="dec-options" class="area-in">火锅
+烧烤
+日料拉面
+轻食沙拉</textarea>
+
+      <div class="wheel-stage">
+        <div class="wheel-pointer"></div>
+        <svg id="wheel-svg" viewBox="0 0 200 200"></svg>
+        <div class="wheel-hub">🍷</div>
+      </div>
+
+      <button id="btn-spin" class="btn-start" type="button" style="margin-bottom:4px;">🔮 转动万魔殿轮盘 · 请醺儿拍板</button>
+      <div id="verdict-box" class="verdict-box">
+        <div id="verdict-choice" class="verdict-choice"></div>
+        <div id="verdict-text"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-links">
+    <span>对局自动解锁隐藏表情图鉴与酒馆成就</span>
+    <button id="btn-open-gallery" class="link-btn" type="button">🖼️ 查看 63 张图鉴与成就 →</button>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let currentMatch = null;
+    let busy = false;
+    let wheelAngle = 0;
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        $("panel-" + btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "decide") renderWheelSvg();
+      });
+    });
+
+    function postBridge(payload) {
+      try { window.webkit?.messageHandlers?.fanBridge?.postMessage(payload); } catch {}
+    }
+
+    $("btn-open-gallery").addEventListener("click", () => {
+      if (window.webkit?.messageHandlers?.fanBridge) {
+        postBridge({ type: "openGallery" });
+      } else {
+        window.open("/gallery.html", "_blank");
+      }
+    });
+
+    function renderCareer(c) {
+      if (!c) return;
+      $("career-pill").textContent = `战绩 ${c.wins || 0}胜 ${c.losses || 0}负 · 连胜 ${c.streak || 0}`;
+    }
+
+    function renderHearts(hp, maxHp, filled, empty) {
+      let s = "";
+      for (let i = 0; i < maxHp; i++) s += i < hp ? filled : empty;
+      return s;
+    }
+
+    function renderMatch(m, career) {
+      currentMatch = m;
+      if (career) renderCareer(career);
+      if (!m) {
+        $("duel-controls").classList.add("hidden");
+        $("btn-start").classList.remove("hidden");
+        $("btn-start").textContent = "🎲 坐上酒桌 · 开一局轮盘拼酒";
+        return;
+      }
+
+      $("dealer-gif").src = `/assets/gifs/${m.petGif || "fan_32.gif"}`;
+      $("dealer-line").textContent = m.petLine || "";
+      $("bac-chip").textContent = `BAC ${Math.round(Number(m.bac || 0))}%`;
+
+      $("user-hearts").textContent = renderHearts(m.userHp, m.maxHp, "❤️", "🖤");
+      $("pet-hearts").textContent = renderHearts(m.petHp, m.maxHp, "😈", "💤");
+      $("box-user-hp").classList.toggle("is-turn", m.active && m.turn === "user");
+      $("box-pet-hp").classList.toggle("is-turn", m.active && m.turn === "pet");
+      $("tag-user-turn").classList.toggle("hidden", !(m.active && m.turn === "user"));
+      $("tag-pet-turn").classList.toggle("hidden", !(m.active && m.turn === "pet"));
+
+      $("round-badge").textContent = m.active
+        ? `第 ${m.round} 轮 · 剩 ${m.remainingTotal} 杯${m.doubleActive ? " · 🔥烈度×2" : ""}`
+        : (m.winner === "user" ? "🏆 达令胜利！" : "😈 醺儿胜利！");
+      $("cnt-live").textContent = `🔥 烈酒 ${m.remainingLive}`;
+      $("cnt-blank").textContent = `🧊 清水 ${m.remainingBlank}`;
+      $("outcome-strip").textContent = m.lastOutcome || "";
+
+      // Cups
+      const cupsEl = $("cups-row");
+      cupsEl.innerHTML = "";
+      (m.chamber || []).forEach((c) => {
+        const div = document.createElement("div");
+        const isCurrent = m.active && c.index === m.cursor;
+        div.className = "cup" +
+          (c.consumed ? " consumed" : "") +
+          (isCurrent ? " current" : "") +
+          (isCurrent && m.doubleActive ? " doubled" : "") +
+          (c.kind === "live" ? " live" : c.kind === "blank" ? " blank" : "");
+        const pointer = isCurrent ? `<span class="cup-pointer">${m.doubleActive ? "×2" : "当前"}</span>` : "";
+        const tag = c.consumed
+          ? (c.kind === "live" ? "已喝·烈" : "已喝·水")
+          : (c.kind === "live" ? "🔥烈酒" : c.kind === "blank" ? "🧊清水" : `第${c.index + 1}杯`);
+        div.innerHTML = `${pointer}<span class="cup-emoji">${c.drinkEmoji}</span><span class="cup-tag">${tag}</span>`;
+        cupsEl.appendChild(div);
+      });
+
+      // Controls visibility
+      if (m.active) {
+        $("btn-start").classList.add("hidden");
+        $("duel-controls").classList.remove("hidden");
+      } else {
+        $("duel-controls").classList.add("hidden");
+        $("btn-start").classList.remove("hidden");
+        $("btn-start").textContent = m.winner === "user" ? "🥂 再来一局！（乘胜追击）" : "🔥 不服！再来一局喝回来！";
+      }
+
+      const canAct = m.active && m.turn === "user" && !busy;
+      $("btn-drink-self").disabled = !canAct;
+      $("btn-drink-pet").disabled = !canAct;
+      $("pet-items-info").textContent = `醺儿道具：${m.petItemCount || 0}`;
+
+      // User items
+      const itemsEl = $("items-row");
+      itemsEl.innerHTML = "";
+      if (!m.userItems || m.userItems.length === 0) {
+        itemsEl.innerHTML = `<div class="items-empty">本轮道具已用完（空杯洗牌时会补发）</div>`;
+      } else {
+        m.userItems.forEach((it) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "item-btn";
+          b.disabled = !canAct || (it.id === "ice" && m.userHp >= m.maxHp) || (it.id === "double" && m.doubleActive);
+          b.title = it.desc;
+          b.innerHTML = `<span>${it.icon}</span><span>${it.name}</span>`;
+          b.addEventListener("click", () => sendAction({ action: "use_item", item: it.id }));
+          itemsEl.appendChild(b);
+        });
+      }
+
+      // Logs
+      const logEl = $("log-box");
+      logEl.innerHTML = (m.logs || []).map((l) =>
+        `<div class="log-entry"><span class="log-time">${l.at}</span>${escapeHtml(l.text)}</div>`
+      ).join("");
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    async function schedulePetTurnIfNeeded(m) {
+      if (!m || !m.active || m.turn !== "pet") return;
+      busy = true;
+      renderMatch(m);
+      await new Promise((r) => setTimeout(r, 950));
+      try {
+        const res = await fetch("/roulette/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "pet_step" })
+        });
+        const data = await res.json();
+        busy = false;
+        if (data?.ok) {
+          renderMatch(data.match, data.career);
+          if (data.match?.active && data.match?.turn === "pet") {
+            void schedulePetTurnIfNeeded(data.match);
+          }
+        }
+      } catch {
+        busy = false;
+        if (currentMatch) renderMatch(currentMatch);
+      }
+    }
+
+    async function sendAction(payload) {
+      if (busy) return;
+      busy = true;
+      if (currentMatch) renderMatch(currentMatch);
+      try {
+        const res = await fetch("/roulette/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        busy = false;
+        if (data?.ok) {
+          renderMatch(data.match, data.career);
+          if (data.match?.active && data.match?.turn === "pet") {
+            void schedulePetTurnIfNeeded(data.match);
+          }
+        } else {
+          if (data?.error) $("outcome-strip").textContent = `⚠️ ${data.error}`;
+          if (data?.match) renderMatch(data.match);
+        }
+      } catch {
+        busy = false;
+        if (currentMatch) renderMatch(currentMatch);
+      }
+    }
+
+    $("btn-start").addEventListener("click", async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const res = await fetch("/roulette/start", { method: "POST" });
+        const data = await res.json();
+        busy = false;
+        if (data?.ok) renderMatch(data.match, data.career);
+      } catch {
+        busy = false;
+      }
+    });
+
+    $("btn-drink-self").addEventListener("click", () => sendAction({ action: "drink_self" }));
+    $("btn-drink-pet").addEventListener("click", () => sendAction({ action: "drink_pet" }));
+
+    // === Decision Wheel ===
+    const PRESETS = {
+      dinner: { topic: "今晚吃啥", options: ["火锅", "烧烤", "日料拉面", "轻食沙拉", "楼下随便吃"] },
+      code: { topic: "这段代码怎么办", options: ["彻底重构爽一把", "先跑通明天再说", "让 AI 帮我重写", "先喝一杯再想"] },
+      rest: { topic: "现在该干嘛", options: ["再专注 20 分钟", "立刻起身喝水拉伸", "直接收工睡觉", "听首歌发会儿呆"] },
+      drink: { topic: "今晚在万魔殿点哪杯", options: ["招牌红酒", "禁忌双可乐特调", "长岛冰红茶", "地狱粉红马提尼", "99.5% 生命之水"] }
+    };
+
+    document.querySelectorAll(".preset-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const p = PRESETS[chip.dataset.preset];
+        if (!p) return;
+        $("dec-topic").value = p.topic;
+        $("dec-options").value = p.options.join("\n");
+        renderWheelSvg();
+      });
+    });
+
+    function getDecisionOptions() {
+      return $("dec-options").value
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 8);
+    }
+
+    const WHEEL_COLORS = ["#c84b91", "#6f4ea8", "#d65a7b", "#4e6fa8", "#a84e8b", "#5989a8", "#d96b6b", "#7c5cbf"];
+
+    function renderWheelSvg() {
+      const opts = getDecisionOptions();
+      const svg = $("wheel-svg");
+      const list = opts.length >= 2 ? opts : ["选项 A", "选项 B"];
+      const n = list.length;
+      const cx = 100, cy = 100, r = 98;
+      let html = "";
+      for (let i = 0; i < n; i++) {
+        const startDeg = (i * 360) / n - 90;
+        const endDeg = ((i + 1) * 360) / n - 90;
+        const a0 = (startDeg * Math.PI) / 180;
+        const a1 = (endDeg * Math.PI) / 180;
+        const x1 = cx + r * Math.cos(a0);
+        const y1 = cy + r * Math.sin(a0);
+        const x2 = cx + r * Math.cos(a1);
+        const y2 = cy + r * Math.sin(a1);
+        const large = (endDeg - startDeg) > 180 ? 1 : 0;
+        const color = WHEEL_COLORS[i % WHEEL_COLORS.length];
+        html += `<path d="M${cx},${cy} L${x1.toFixed(1)},${y1.toFixed(1)} A${r},${r} 0 ${large},1 ${x2.toFixed(1)},${y2.toFixed(1)} Z" fill="${color}" stroke="#1a1228" stroke-width="1.8"/>`;
+        const midDeg = (startDeg + endDeg) / 2;
+        const midRad = (midDeg * Math.PI) / 180;
+        const tx = cx + 62 * Math.cos(midRad);
+        const ty = cy + 62 * Math.sin(midRad);
+        const label = list[i].length > 6 ? list[i].slice(0, 5) + "…" : list[i];
+        html += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#fff" font-size="9.5" font-weight="700" text-anchor="middle" dominant-baseline="middle" transform="rotate(${(midDeg + 90).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})">${escapeHtml(label)}</text>`;
+      }
+      svg.innerHTML = html;
+    }
+
+    $("dec-options").addEventListener("input", renderWheelSvg);
+
+    $("btn-spin").addEventListener("click", async () => {
+      const options = getDecisionOptions();
+      if (options.length < 2) {
+        $("verdict-choice").textContent = "⚠️ 至少填 2 个选项哦";
+        $("verdict-text").textContent = "";
+        $("verdict-box").classList.add("show");
+        return;
+      }
+      const btn = $("btn-spin");
+      btn.disabled = true;
+      btn.textContent = "🍷 轮盘旋转中，醺儿正在读心…";
+      renderWheelSvg();
+      try {
+        const res = await fetch("/roulette/decide", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topic: $("dec-topic").value.trim(), options })
+        });
+        const data = await res.json();
+        if (data?.ok) {
+          const n = data.options.length;
+          const sliceDeg = 360 / n;
+          // Target top pointer (0 deg) lands in middle of winnerIndex slice
+          const targetMod = (360 - (data.winnerIndex * sliceDeg + sliceDeg / 2)) % 360;
+          const spins = 5 * 360;
+          const currentMod = ((wheelAngle % 360) + 360) % 360;
+          let delta = targetMod - currentMod;
+          if (delta <= 0) delta += 360;
+          wheelAngle += spins + delta;
+          $("wheel-svg").style.transform = `rotate(${wheelAngle}deg)`;
+          if (data.career) renderCareer(data.career);
+          setTimeout(() => {
+            $("verdict-choice").textContent = `✨ 天命拍板：${data.winner}`;
+            $("verdict-text").textContent = data.verdict || "";
+            $("verdict-box").classList.add("show");
+            btn.disabled = false;
+            btn.textContent = "🔮 再转一次万魔殿轮盘";
+          }, 2650);
+          return;
+        }
+      } catch {}
+      btn.disabled = false;
+      btn.textContent = "🔮 转动万魔殿轮盘 · 请醺儿拍板";
+    });
+
+    // Initial load
+    async function init() {
+      renderWheelSvg();
+      try {
+        const res = await fetch("/roulette/state");
+        const data = await res.json();
+        if (data?.ok) {
+          renderCareer(data.career);
+          $("bac-chip").textContent = `BAC ${Math.round(Number(data.bac || 0))}%`;
+          if (data.match) {
+            renderMatch(data.match, data.career);
+            if (data.match.active && data.match.turn === "pet") {
+              void schedulePetTurnIfNeeded(data.match);
+            }
+          }
+        }
+      } catch {}
+    }
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Fan Soule (梵醺儿桌宠) Git post-commit hook
+# Sends commit message & diff stats to local daemon for roasts/cheers.
+
+PORT="${FAN_SOULE_PORT:-19527}"
+MSG="$(git log -1 --pretty=%s 2>/dev/null || echo "")"
+STAT="$(git show --shortstat --format="" HEAD 2>/dev/null || echo "")"
+FILES="$(git show --name-only --format="" HEAD 2>/dev/null | head -n 4 | tr '\n' ',' | sed 's/,$//')"
+PROJECT="$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")"
+
+INS="$(echo "$STAT" | sed -n 's/.* \([0-9][0-9]*\) insertion.*/\1/p')"
+DEL="$(echo "$STAT" | sed -n 's/.* \([0-9][0-9]*\) deletion.*/\1/p')"
+INS="${INS:-0}"
+DEL="${DEL:-0}"
+
+python3 - "$PORT" "$MSG" "$INS" "$DEL" "$PROJECT" "$FILES" << 'PY' >/dev/null 2>&1 &
+import json, sys, urllib.request
+port, msg, ins, dels, project, files = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6]
+payload = json.dumps({
+    "type": "git_commit",
+    "source": "git",
+    "project": project,
+    "message": msg,
+    "insertions": ins,
+    "deletions": dels,
+    "diffStat": files,
+}).encode("utf-8")
+req = urllib.request.Request(
+    f"http://127.0.0.1:{port}/event",
+    data=payload,
+    headers={"Content-Type": "application/json"},
+    method="POST",
+)
+try:
+    urllib.request.urlopen(req, timeout=0.5).read()
+except Exception:
+    pass
+PY

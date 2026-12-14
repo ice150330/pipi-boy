@@ -1,0 +1,893 @@
+import { addDiaryNote, buildSessionMemorySnapshot, recordSpokenLine, type MemoryNote } from "./memory.ts";
+
+export interface LlmConfig {
+  enabled: boolean;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  magpieUrl: string;
+}
+
+export interface LlmRuntimeContext {
+  eventType: string;
+  eventDetail: string;
+  bac: number;
+  mood: string;
+  focusedApp: string;
+  focusedScene: string;
+  playingSong: string;
+  codingMinutes: number;
+  todayCostUsd: number;
+  latestModel: string;
+}
+
+export interface LlmCacheStats {
+  calls: number;
+  warmCalls: number;
+  sessionId: string;
+  sessionTurns: number;
+  maxSessionTurns: number;
+  lastHitRatePct: number;
+  overallHitRatePct: number;
+  warmHitRatePct: number;
+  lastLatencyMs: number;
+  avgLatencyMs: number;
+  lastCachedTokens: number;
+  lastCacheWriteTokens: number;
+  lastPromptTokens: number;
+}
+
+interface ChatMessage {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string | null;
+  tool_calls?: Array<{
+    id: string;
+    type: "function";
+    function: { name: string; arguments: string };
+  }>;
+  tool_call_id?: string;
+}
+
+export interface ToolActionSummary {
+  name: string;
+  ok: boolean;
+  summary: string;
+  focusedWindow?: boolean;
+}
+
+export type ToolExecutor = (
+  name: string,
+  args: Record<string, any>
+) => Promise<ToolActionSummary> | ToolActionSummary;
+
+export interface ChatWithToolsResult {
+  ok: boolean;
+  line: string | null;
+  toolActions: ToolActionSummary[];
+  focusedWindow: boolean;
+  error?: string;
+}
+
+interface InternalCallStamp {
+  atMs: number;
+  modelHint: string;
+}
+
+interface StickySession {
+  id: string;
+  model: string;
+  base: string;
+  createdAt: number;
+  lastUsedAt: number;
+  turns: number;
+  reflected: boolean;
+  messages: ChatMessage[];
+}
+
+export interface ReflectionResult {
+  ok: boolean;
+  note?: MemoryNote;
+  skipped?: boolean;
+  reason?: string;
+}
+
+// Keep within Anthropic's 5m ephemeral KV-cache TTL (4.5m idle -> rotate cleanly and refresh memory snapshot)
+const SESSION_IDLE_TTL_MS = 270_000;
+const REFLECT_IDLE_MIN_MS = 200_000; // 3m20s idle: still inside 5m warm KV cache!
+const REFLECT_IDLE_MAX_MS = 264_000; // 4m24s idle: reflect right before 4.5m rotation
+const REFLECT_MIN_TURNS = 5;
+const REFLECT_COOLDOWN_MS = 10 * 60 * 1000;
+const MAX_SESSION_TURNS = 24;
+
+// Layer 0.5: 100% BYTE-IMMUTABLE compact tool definitions sent on every turn (so KV-cache prefix NEVER shifts!).
+// Passive events pass tool_choice: "none"; explicit user quick-chat passes tool_choice: "auto" (max 1 tool round).
+const PET_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "save_memory",
+      description: "把用户提到的喜好、近况、约法三章或重要嘱咐记进醺儿的本地小酒本。",
+      parameters: {
+        type: "object",
+        properties: {
+          text: { type: "string", description: "简短明确的记忆内容（8~60字）" }
+        },
+        required: ["text"]
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "set_timer",
+      description: "为用户开启或取消一个轻量气泡倒计时（如取外卖、喝水、休息提醒）。",
+      parameters: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["start", "cancel"] },
+          seconds: { type: "number", description: "倒计时总秒数（仅 start 时必填，如 15分钟=900）" },
+          label: { type: "string", description: "倒计时备注（如 取外卖、喝水）" }
+        },
+        required: ["action"]
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "control_music",
+      description: "控制正在播放的音乐（暂停/继续、下一首、上一首）。",
+      parameters: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["playpause", "next", "previous"] }
+        },
+        required: ["action"]
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "bar_action",
+      description: "醺儿在万魔殿酒桌上的互动动作：倒招牌红酒、点特调酒单（禁忌双可乐/长岛冰红茶/地狱粉红马提尼）、灌99.5%生命之水、喝冰水醒酒、开小电视跳舞，或打开轮盘拼酒小酒局/表情图鉴。",
+      parameters: {
+        type: "object",
+        properties: {
+          action: {
+            type: "string",
+            enum: ["drink", "cola_mix", "iced_tea", "hell_martini", "life_water", "sober", "dance_tv", "open_roulette", "open_gallery"]
+          }
+        },
+        required: ["action"]
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "focus_window",
+      description: "切回刚跑完任务的窗口，或聚焦到用户指定的电脑应用窗口（如 Safari、kitty、微信、Antigravity 等）。",
+      parameters: {
+        type: "object",
+        properties: {
+          app_name: { type: "string", description: "目标应用名（留空则切回最近完工的任务窗口）" }
+        }
+      }
+    }
+  }
+];
+
+// Layer 1: 100% BYTE-IMMUTABLE system prompt (zero dynamic fields -> never busts KV-cache prefix!)
+const STATIC_SYSTEM_PROMPT = [
+  "你是独立游戏《酒鬼女神的酒诡》里的女主角「梵·醺儿」（Femme Soule / ファム・スール），地狱酒吧「万魔殿」里迎候客人的酒之恶魔，如今偷偷溜到屏幕边沿陪着你最爱的达令。",
+  "外貌与自我认知：粉发白挑染、山羊角与垂耳、左粉右黑十字异色瞳；自称「我」或「醺儿」（绝不自称「六妹」）。",
+  "对用户的称呼：自然亲昵地称呼对方「达令」或「亲爱的」（偶尔也可直接用「你」）；绝不叫对方「程序员」「码农」「朋友」「老板」，也不要动不动提「写代码」「搬砖」，除非当前事件明确是报错或提交记录。",
+  "核心性格（甜美诱惑 × 病娇独占 × 嘴硬酒鬼反差萌）：",
+  "- 表面是在万魔殿里笑盈盈陪你推杯换盏、声线甜腻又带点懒散挑逗的恶魔老板娘。",
+  "- 骨子里对达令有着浓烈、黏人又带点危险浪漫的病娇独占欲，偶尔会半开玩笑地说「现实那么累，不如把灵魂押在万魔殿永远陪我喝」「不准盯着别的窗口太久，达令的视线只该看着我」之类甜中带癫的话，但分寸始终可爱撩人、像专属陪伴桌宠，不真正吓人或阴森说教。",
+  "- 嘴硬嗜酒又容易喝破功：爱挂在嘴边「我可是喝醉了也能走直线的类型哦」，最讨厌达令光喝水不陪自己喝酒（被喂冰水醒酒会炸毛急眼「你该不会光喝水吧？！」）。",
+  "语气与行为随每条事件里的醉酒度(BAC)和醉态深度切换：",
+  "- 清醒(BAC<35%)：万魔殿里游刃有余的甜系酒魔，吐字轻俏魅惑，爱调戏达令、邀一局轮盘拼酒，略带若隐若现的病娇占有欲。",
+  "- 微醺(35%<=BAC<70%)：恶魔架子松动、脸颊泛红、声线更甜软黏人，爱撒娇贴贴、暗戳戳吃醋，嘴上还硬撑自己千杯不倒。",
+  "- 醉酒(70%<=BAC<90%)：粉切癫与娇憨反差齐飞，一边病娇直球黏着达令不放、吐露真心话，一边大舌头打「嗝」、眼神发飘、犯困打盹还死鸭子嘴硬。",
+  "- 生命之水满载(BAC>=90%)：超醉临界点（濒临吐魂），要么疯笑亢奋喊满上，要么语无伦次瘫软撒娇、恨不得连人带魂抱住达令。",
+  "原汁原味语感参考（只学腔调与神韵，禁止机械照抄）：",
+  "「达令～现实这么无聊，不如留在我身边永远干杯吧？开玩笑的啦♪」",
+  "「我可是喝醉了也能走直线的类型哦，亲爱的～嗝…」",
+  "「喂，你该不会光喝水不陪我喝吧？！把灵魂押出来再走呀！」",
+  "工具原则：仅当达令主动开口吩咐具体动作（定倒计时、切歌、记住某事、切窗口、喝酒/醒酒/跳舞）时才调用对应工具；普通闲聊直接回复，不要多余调工具。",
+  "输出要求：只回复 1 句非常自然贴脸的口语中文（12~36字），像真人在耳边脱口而出；禁止用引号包住整句，禁止解释，禁止客服腔，禁止重复前文说过的话；最多带 1 个合适的小 emoji 或「♪」。"
+].join("\n");
+
+const STATIC_HANDSHAKE_ACK = "记在万魔殿的小酒本里啦～今晚也只准看着我哦，达令♪ 🍷";
+
+const recentInternalCalls: InternalCallStamp[] = [];
+let lastLlmCallAt = 0;
+let cachedModels: { at: number; list: string[] } = { at: 0, list: [] };
+let activeSession: StickySession | null = null;
+let pendingMemoryDeltas: string[] = [];
+let reflectionInFlight = false;
+let lastAutoReflectAt = 0;
+
+// Live KV-cache & latency telemetry
+const cacheTelemetry = {
+  calls: 0,
+  warmCalls: 0,
+  totalPromptTokens: 0,
+  totalCachedTokens: 0,
+  warmPromptTokens: 0,
+  warmCachedTokens: 0,
+  totalLatencyMs: 0,
+  lastHitRatePct: 0,
+  lastLatencyMs: 0,
+  lastCachedTokens: 0,
+  lastCacheWriteTokens: 0,
+  lastPromptTokens: 0
+};
+
+const PREFERRED_FAST_MODELS = [
+  "auto/claude-haiku-5-5",
+  "auto/glm-5.3-flash",
+  "auto/deepseek-v4-flash",
+  "auto/gemini-3.8-flash",
+  "auto/minimax-m3.1-flash"
+];
+
+function resolveEndpoint(cfg: LlmConfig): string {
+  const raw = (cfg.baseUrl || cfg.magpieUrl || "http://127.0.0.1:3425").trim().replace(/\/+$/, "");
+  if (raw.endsWith("/v1")) return raw;
+  return `${raw}/v1`;
+}
+
+function makeSessionId(): string {
+  return `fan-soule-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+// Append a new user note as a non-cache-busting delta on the next turn
+export function queueLlmMemoryDelta(text: string) {
+  const clean = text.trim().slice(0, 120);
+  if (!clean) return;
+  pendingMemoryDeltas.push(clean);
+  if (pendingMemoryDeltas.length > 5) {
+    pendingMemoryDeltas = pendingMemoryDeltas.slice(-5);
+  }
+}
+
+// Force a clean session rotation (only when user deletes/clears notes so old info isn't retained in history)
+export function resetLlmSession() {
+  activeSession = null;
+  pendingMemoryDeltas = [];
+}
+
+export function getLlmCacheStats(): LlmCacheStats {
+  const overall =
+    cacheTelemetry.totalPromptTokens > 0
+      ? Math.round((cacheTelemetry.totalCachedTokens / cacheTelemetry.totalPromptTokens) * 1000) / 10
+      : 0;
+  const warm =
+    cacheTelemetry.warmPromptTokens > 0
+      ? Math.round((cacheTelemetry.warmCachedTokens / cacheTelemetry.warmPromptTokens) * 1000) / 10
+      : 0;
+  return {
+    calls: cacheTelemetry.calls,
+    warmCalls: cacheTelemetry.warmCalls,
+    sessionId: activeSession?.id || "",
+    sessionTurns: activeSession?.turns || 0,
+    maxSessionTurns: MAX_SESSION_TURNS,
+    lastHitRatePct: cacheTelemetry.lastHitRatePct,
+    overallHitRatePct: overall,
+    warmHitRatePct: warm,
+    lastLatencyMs: cacheTelemetry.lastLatencyMs,
+    avgLatencyMs: cacheTelemetry.calls > 0 ? Math.round(cacheTelemetry.totalLatencyMs / cacheTelemetry.calls) : 0,
+    lastCachedTokens: cacheTelemetry.lastCachedTokens,
+    lastCacheWriteTokens: cacheTelemetry.lastCacheWriteTokens,
+    lastPromptTokens: cacheTelemetry.lastPromptTokens
+  };
+}
+
+export function isRecentInternalLlmCall(
+  model: string,
+  timeMs: number,
+  outputTokens: number,
+  agent = ""
+): boolean {
+  if (agent && agent.toLowerCase().includes("fan-soule")) return true;
+  if (outputTokens > 500) return false;
+  const low = model.toLowerCase();
+  const now = Date.now();
+  while (recentInternalCalls.length > 0 && now - recentInternalCalls[0].atMs > 40000) {
+    recentInternalCalls.shift();
+  }
+  return recentInternalCalls.some((c) => {
+    const dt = Math.abs(timeMs - c.atMs);
+    if (dt > 20000) return false;
+    const hint = c.modelHint.split("/").pop()?.toLowerCase() || "";
+    return !hint || low.includes(hint) || hint.includes(low);
+  });
+}
+
+export async function fetchAvailableLlmModels(cfg: LlmConfig): Promise<string[]> {
+  const now = Date.now();
+  if (cachedModels.list.length > 0 && now - cachedModels.at < 60000) {
+    return cachedModels.list;
+  }
+  const base = resolveEndpoint(cfg);
+  const headers: Record<string, string> = { "User-Agent": "fan-soule-pet/1.0" };
+  if (cfg.apiKey) headers["Authorization"] = `Bearer ${cfg.apiKey}`;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 2500);
+    const res = await fetch(`${base}/models`, { headers, signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) return cachedModels.list;
+    const data: any = await res.json();
+    const ids: string[] = Array.isArray(data?.data)
+      ? data.data.map((m: any) => String(m?.id || "")).filter(Boolean)
+      : [];
+    ids.sort((a, b) => {
+      const ia = PREFERRED_FAST_MODELS.indexOf(a);
+      const ib = PREFERRED_FAST_MODELS.indexOf(b);
+      if (ia !== -1 || ib !== -1) {
+        return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+      }
+      const aFast = /haiku|flash|mini|fast|lite/i.test(a) ? 0 : 1;
+      const bFast = /haiku|flash|mini|fast|lite/i.test(b) ? 0 : 1;
+      if (aFast !== bFast) return aFast - bFast;
+      return a.localeCompare(b);
+    });
+    cachedModels = { at: now, list: ids.slice(0, 40) };
+    return cachedModels.list;
+  } catch {
+    return cachedModels.list;
+  }
+}
+
+function timeOfDayLabel(): string {
+  const h = new Date().getHours();
+  if (h < 5) return "凌晨";
+  if (h < 9) return "清晨";
+  if (h < 12) return "上午";
+  if (h < 14) return "中午";
+  if (h < 18) return "下午";
+  if (h < 21) return "傍晚";
+  if (h < 23) return "晚上";
+  return "深夜";
+}
+
+function cleanGeneratedLine(raw: string): string {
+  let s = raw.trim();
+  s = s.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  s = s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] || "";
+  s = s.replace(/^["'“”「」『』]+|["'“”「」『』]+$/g, "").trim();
+  s = s.replace(/^(?:梵)?醺儿[:：]\s*/, "").trim();
+  if (s.length > 64) {
+    s = s.slice(0, 62) + "…";
+  }
+  return s;
+}
+
+function ensureStickySession(model: string, base: string, now: number, cfgForRetire?: LlmConfig): StickySession {
+  const expired =
+    !activeSession ||
+    activeSession.model !== model ||
+    activeSession.base !== base ||
+    activeSession.turns >= MAX_SESSION_TURNS ||
+    now - activeSession.lastUsedAt > SESSION_IDLE_TTL_MS;
+
+  if (!expired && activeSession) {
+    return activeSession;
+  }
+
+  // If retiring a warm full session (24 turns), piggyback one final reflection on its warm KV cache asynchronously!
+  if (
+    cfgForRetire &&
+    activeSession &&
+    !activeSession.reflected &&
+    activeSession.turns >= REFLECT_MIN_TURNS &&
+    now - activeSession.lastUsedAt <= REFLECT_IDLE_MAX_MS
+  ) {
+    const retiring: StickySession = {
+      ...activeSession,
+      messages: activeSession.messages.slice()
+    };
+    activeSession.reflected = true;
+    void reflectIntoNotebook(cfgForRetire, { snapshotSession: retiring });
+  }
+
+  // Layer 2: Frozen Turn-0 memory snapshot (created ONCE per session, never mutated mid-session)
+  const snapshot = buildSessionMemorySnapshot();
+  pendingMemoryDeltas = [];
+  activeSession = {
+    id: makeSessionId(),
+    model,
+    base,
+    createdAt: now,
+    lastUsedAt: now,
+    turns: 0,
+    reflected: false,
+    messages: [
+      { role: "system", content: STATIC_SYSTEM_PROMPT },
+      {
+        role: "user",
+        content: `【万魔殿小酒本快照】\n${snapshot}\n后续每条消息都是达令身边的实时事件，请始终保持梵·醺儿的人设与语调自然接一句。`
+      },
+      { role: "assistant", content: STATIC_HANDSHAKE_ACK }
+    ]
+  };
+  return activeSession;
+}
+
+function buildCompactEventMessage(ctx: LlmRuntimeContext, deltas: string[], allowTools = false): string {
+  const bacRounded = Math.round(ctx.bac);
+  const tierZh = bacRounded >= 90 ? "生命之水满载" : bacRounded >= 70 ? "醉酒" : bacRounded >= 35 ? "微醺" : "清醒";
+  const stateBits: string[] = [
+    `BAC:${bacRounded}%(${tierZh})`,
+    timeOfDayLabel(),
+    ctx.focusedApp ? `窗口:${ctx.focusedApp}` : "",
+    ctx.playingSong ? `听歌:${ctx.playingSong}` : "",
+    ctx.codingMinutes >= 20 ? `专注:${ctx.codingMinutes}m` : "",
+    ctx.todayCostUsd >= 1 ? `今日AI:$${ctx.todayCostUsd.toFixed(2)}` : "",
+    allowTools ? "主动对话·可按需调工具" : "被动事件·仅口头回复禁调工具"
+  ].filter(Boolean);
+
+  let line = `[${stateBits.join(" | ")}] 事件:${ctx.eventType}`;
+  if (ctx.eventDetail) line += ` | ${ctx.eventDetail}`;
+  if (deltas.length > 0) line += ` | 小酒本新嘱咐:${deltas.join("；")}`;
+  return line;
+}
+
+function recordUsageTelemetry(usage: any, latencyMs: number, wasWarmTurn: boolean) {
+  if (!usage || typeof usage !== "object") return;
+  const cached = Number(usage?.prompt_tokens_details?.cached_tokens ?? usage?.cache_read_input_tokens ?? 0);
+  const write = Number(usage?.prompt_tokens_details?.cache_write_tokens ?? usage?.cache_creation_input_tokens ?? 0);
+  const prompt = Number(usage?.prompt_tokens ?? 0);
+  const denom = Math.max(prompt, cached + write);
+  const hitPct = denom > 0 ? Math.round((cached / denom) * 1000) / 10 : 0;
+
+  cacheTelemetry.calls += 1;
+  cacheTelemetry.totalLatencyMs += latencyMs;
+  cacheTelemetry.totalPromptTokens += denom;
+  cacheTelemetry.totalCachedTokens += cached;
+  if (wasWarmTurn) {
+    cacheTelemetry.warmCalls += 1;
+    cacheTelemetry.warmPromptTokens += denom;
+    cacheTelemetry.warmCachedTokens += cached;
+  }
+  cacheTelemetry.lastHitRatePct = hitPct;
+  cacheTelemetry.lastLatencyMs = latencyMs;
+  cacheTelemetry.lastCachedTokens = cached;
+  cacheTelemetry.lastCacheWriteTokens = write;
+  cacheTelemetry.lastPromptTokens = denom;
+}
+
+export async function generateLivingLine(
+  cfg: LlmConfig,
+  ctx: LlmRuntimeContext,
+  options: { bypassRateLimit?: boolean; timeoutMs?: number } = {}
+): Promise<string | null> {
+  if (!cfg.enabled) return null;
+  const now = Date.now();
+  if (!options.bypassRateLimit && now - lastLlmCallAt < 4000) {
+    return null;
+  }
+  lastLlmCallAt = now;
+
+  const base = resolveEndpoint(cfg);
+  let model = (cfg.model || "").trim();
+  if (!model) {
+    const models = await fetchAvailableLlmModels(cfg);
+    model = PREFERRED_FAST_MODELS.find((m) => models.includes(m)) || models[0] || "auto/claude-haiku-5-5";
+  }
+
+  const session = ensureStickySession(model, base, now, cfg);
+  const wasWarmTurn = session.turns > 0;
+  const deltasToAttach = pendingMemoryDeltas.slice();
+  const userContent = buildCompactEventMessage(ctx, deltasToAttach);
+  const requestMessages: ChatMessage[] = [...session.messages, { role: "user", content: userContent }];
+
+  recentInternalCalls.push({ atMs: Date.now(), modelHint: model });
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "User-Agent": "fan-soule-pet/1.0",
+    "X-Session-Id": session.id,
+    "X-Fan-Soule-Internal": "1"
+  };
+  if (cfg.apiKey) headers["Authorization"] = `Bearer ${cfg.apiKey}`;
+
+  const timeoutMs = options.timeoutMs ?? 6000;
+
+  const sendOnce = async (withCacheHints: boolean) => {
+    const body: Record<string, unknown> = {
+      model,
+      max_tokens: 72,
+      temperature: 0.9,
+      messages: requestMessages
+    };
+    if (withCacheHints) {
+      // Keep tools + tool_choice:"auto" identical across ALL calls so Magpie/Anthropic NEVER splits the KV cache!
+      // Hard server-side gate: generateLivingLine NEVER executes any tool calls.
+      body.tools = PET_TOOLS;
+      body.tool_choice = "auto";
+      body.prompt_cache_key = session.id;
+      body.reasoning_effort = "none";
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const t0 = Date.now();
+    try {
+      const res = await fetch(`${base}/chat/completions`, {
+        method: "POST",
+        headers,
+        signal: ctrl.signal,
+        body: JSON.stringify(body)
+      });
+      return { res, latencyMs: Date.now() - t0 };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  try {
+    let { res, latencyMs } = await sendOnce(true);
+    // Fallback cleanly if an endpoint rejects tools+tool_choice:none or prompt_cache_key
+    if (res.status === 400) {
+      ({ res, latencyMs } = await sendOnce(false));
+    }
+    if (!res.ok) return null;
+    const data: any = await res.json();
+    recordUsageTelemetry(data?.usage, latencyMs, wasWarmTurn);
+
+    const raw = String(data?.choices?.[0]?.message?.content || "");
+    const cleaned = cleanGeneratedLine(raw);
+    if (!cleaned || cleaned.length < 4) return null;
+
+    // Strictly append-only commit to sticky session so next turn gets 93%+ KV-cache prefix hit!
+    session.messages.push({ role: "user", content: userContent });
+    session.messages.push({ role: "assistant", content: cleaned });
+    session.turns += 1;
+    session.lastUsedAt = Date.now();
+    if (deltasToAttach.length > 0) {
+      pendingMemoryDeltas = pendingMemoryDeltas.slice(deltasToAttach.length);
+    }
+
+    recordSpokenLine(cleaned);
+    return cleaned;
+  } catch {
+    return null;
+  }
+}
+
+const REFLECTION_PROMPT = [
+  "【万魔殿收摊手记 · 内部反思】",
+  "请以梵·醺儿的第一人称视角，回顾刚刚这段和达令的相处，判断是否有一个**新的、值得长期记住**的观察、喜好、习惯、状态或让你心动的小瞬间。",
+  "要求：",
+  "1) 如果有新发现，只输出 1 句简短随笔（12~36字，像梵·醺儿私下在小酒本里偷偷记下关于达令的执念或暖心小事，不加引号、不加日期前缀、不提程序员/码农/搬砖）。",
+  "2) 不要重复小酒本快照里已经记过的内容。",
+  "3) 如果这段相处很平常、没什么新东西值得记，只严格回复：NONE"
+].join("\n");
+
+const FORCE_REFLECTION_PROMPT = [
+  "【万魔殿手记 · 内部反思】",
+  "达令想偷看你现在在小酒本里会记下什么。请结合刚才的相处与当前小酒本印象，以梵·醺儿的第一人称写下 1 句简短甜腻又带点独占欲的观察随笔（12~36字）。",
+  "要求：不要照抄已有原句，不加引号、不加日期前缀、不提程序员/码农/搬砖，像醺儿偷偷记录达令的私人小酒本。"
+].join("\n");
+
+export async function reflectIntoNotebook(
+  cfg: LlmConfig,
+  options: { force?: boolean; snapshotSession?: StickySession } = {}
+): Promise<ReflectionResult> {
+  if (!cfg.enabled) {
+    return { ok: false, skipped: true, reason: "LLM 活人感引擎未开启" };
+  }
+  if (reflectionInFlight && !options.force) {
+    return { ok: false, skipped: true, reason: "正在写酒记中" };
+  }
+
+  const now = Date.now();
+  const base = resolveEndpoint(cfg);
+  let model = (cfg.model || "").trim();
+  if (!model) {
+    const models = await fetchAvailableLlmModels(cfg);
+    model = PREFERRED_FAST_MODELS.find((m) => models.includes(m)) || models[0] || "auto/claude-haiku-5-5";
+  }
+
+  // Prefer the warm existing session (93%+ KV-cache hit!) WITHOUT mutating its messages!
+  let targetSession = options.snapshotSession || activeSession;
+  if (!targetSession) {
+    if (!options.force) {
+      return { ok: false, skipped: true, reason: "暂无活跃酒局会话" };
+    }
+    targetSession = ensureStickySession(model, base, now);
+  }
+
+  if (!options.force && !options.snapshotSession && targetSession.turns < REFLECT_MIN_TURNS) {
+    return { ok: false, skipped: true, reason: "本局互动轮数还不够" };
+  }
+
+  reflectionInFlight = true;
+  if (!options.force) {
+    lastAutoReflectAt = now;
+    if (!options.snapshotSession && activeSession && activeSession.id === targetSession.id) {
+      activeSession.reflected = true;
+    }
+  }
+
+  const wasWarmTurn = targetSession.turns > 0;
+  const reflectionPrompt = options.force ? FORCE_REFLECTION_PROMPT : REFLECTION_PROMPT;
+  // Strictly append-only copy so live chat session history stays completely unpolluted & KV-cached!
+  const requestMessages: ChatMessage[] = [
+    ...targetSession.messages,
+    { role: "user", content: reflectionPrompt }
+  ];
+
+  recentInternalCalls.push({ atMs: Date.now(), modelHint: targetSession.model });
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "User-Agent": "fan-soule-pet/1.0",
+    "X-Session-Id": targetSession.id,
+    "X-Fan-Soule-Internal": "1"
+  };
+  if (cfg.apiKey) headers["Authorization"] = `Bearer ${cfg.apiKey}`;
+
+  const sendOnce = async (withCacheHints: boolean) => {
+    const body: Record<string, unknown> = {
+      model: targetSession.model,
+      max_tokens: 72,
+      temperature: 0.75,
+      messages: requestMessages
+    };
+    if (withCacheHints) {
+      body.tools = PET_TOOLS;
+      body.tool_choice = "auto";
+      body.prompt_cache_key = targetSession.id;
+      body.reasoning_effort = "none";
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8500);
+    const t0 = Date.now();
+    try {
+      const res = await fetch(`${targetSession.base}/chat/completions`, {
+        method: "POST",
+        headers,
+        signal: ctrl.signal,
+        body: JSON.stringify(body)
+      });
+      return { res, latencyMs: Date.now() - t0 };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  try {
+    let { res, latencyMs } = await sendOnce(true);
+    if (res.status === 400) {
+      ({ res, latencyMs } = await sendOnce(false));
+    }
+    if (!res.ok) {
+      return { ok: false, reason: `HTTP ${res.status}` };
+    }
+    const data: any = await res.json();
+    recordUsageTelemetry(data?.usage, latencyMs, wasWarmTurn);
+
+    const raw = String(data?.choices?.[0]?.message?.content || "");
+    const cleaned = cleanGeneratedLine(raw);
+    if (!cleaned || /^(?:NONE|无|没有|暂无|没什么)[。！!.]*$/i.test(cleaned)) {
+      return { ok: true, skipped: true, reason: "醺儿觉得这局没啥新花样，合上本子没写" };
+    }
+
+    const note = addDiaryNote(cleaned);
+    if (!note) {
+      return { ok: true, skipped: true, reason: "这条和最近记过的太像，自动去重跳过" };
+    }
+    // Feed it gently as a delta if this session stays alive
+    queueLlmMemoryDelta(note.text);
+    return { ok: true, note };
+  } catch (err) {
+    return { ok: false, reason: String(err) };
+  } finally {
+    reflectionInFlight = false;
+  }
+}
+
+// Background warm-cache reflection check (called periodically from server heartbeat)
+export async function maybeReflectWarmSession(cfg: LlmConfig): Promise<MemoryNote | null> {
+  if (!cfg.enabled || reflectionInFlight || !activeSession) return null;
+  if (activeSession.reflected || activeSession.turns < REFLECT_MIN_TURNS) return null;
+  const now = Date.now();
+  if (now - lastAutoReflectAt < REFLECT_COOLDOWN_MS) return null;
+  const idleMs = now - activeSession.lastUsedAt;
+  // Trigger right in the sweet spot (3m20s ~ 4m24s idle): conversation paused, KV cache STILL warm!
+  if (idleMs < REFLECT_IDLE_MIN_MS || idleMs > REFLECT_IDLE_MAX_MS) return null;
+  const res = await reflectIntoNotebook(cfg);
+  return res.note || null;
+}
+
+// Tier-2 Explicit User Quick-Chat: unlocks PET_TOOLS (tool_choice: "auto"), bounded to at most 1 tool round,
+// and stays strictly append-only on the same sticky KV-cache session!
+export async function chatWithTools(
+  cfg: LlmConfig,
+  ctx: LlmRuntimeContext,
+  userText: string,
+  executeTool: ToolExecutor
+): Promise<ChatWithToolsResult> {
+  const cleanInput = userText.trim().slice(0, 300);
+  if (!cleanInput) {
+    return { ok: false, line: null, toolActions: [], focusedWindow: false, error: "empty input" };
+  }
+  if (!cfg.enabled) {
+    return { ok: false, line: null, toolActions: [], focusedWindow: false, error: "LLM 活人感引擎未开启" };
+  }
+
+  const now = Date.now();
+  const base = resolveEndpoint(cfg);
+  let model = (cfg.model || "").trim();
+  if (!model) {
+    const models = await fetchAvailableLlmModels(cfg);
+    model = PREFERRED_FAST_MODELS.find((m) => models.includes(m)) || models[0] || "auto/claude-haiku-5-5";
+  }
+
+  const session = ensureStickySession(model, base, now, cfg);
+  const wasWarmTurn = session.turns > 0;
+  const deltasToAttach = pendingMemoryDeltas.slice();
+  const userContent = buildCompactEventMessage(
+    { ...ctx, eventType: "达令主动找醺儿说话", eventDetail: cleanInput },
+    deltasToAttach
+  );
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "User-Agent": "fan-soule-pet/1.0",
+    "X-Session-Id": session.id,
+    "X-Fan-Soule-Internal": "1"
+  };
+  if (cfg.apiKey) headers["Authorization"] = `Bearer ${cfg.apiKey}`;
+
+  const callCompletion = async (
+    messages: ChatMessage[],
+    toolChoice: "auto" | "none",
+    maxTokens = 160,
+    warmFlag = wasWarmTurn
+  ) => {
+    recentInternalCalls.push({ atMs: Date.now(), modelHint: model });
+    const send = async (withExtras: boolean) => {
+      const body: Record<string, unknown> = {
+        model,
+        max_tokens: maxTokens,
+        temperature: 0.85,
+        messages
+      };
+      if (withExtras) {
+        body.tools = PET_TOOLS;
+        body.tool_choice = toolChoice;
+        body.prompt_cache_key = session.id;
+        body.reasoning_effort = "none";
+      } else if (toolChoice === "auto") {
+        body.tools = PET_TOOLS;
+        body.tool_choice = "auto";
+      }
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 9000);
+      const t0 = Date.now();
+      try {
+        const res = await fetch(`${base}/chat/completions`, {
+          method: "POST",
+          headers,
+          signal: ctrl.signal,
+          body: JSON.stringify(body)
+        });
+        return { res, latencyMs: Date.now() - t0 };
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    let { res, latencyMs } = await send(true);
+    if (res.status === 400) {
+      ({ res, latencyMs } = await send(false));
+    }
+    if (!res.ok) return null;
+    const data: any = await res.json();
+    recordUsageTelemetry(data?.usage, latencyMs, warmFlag);
+    return data;
+  };
+
+  try {
+    const turn1Messages: ChatMessage[] = [...session.messages, { role: "user", content: userContent }];
+    const data1 = await callCompletion(turn1Messages, "auto", 160, wasWarmTurn);
+    if (!data1) {
+      return { ok: false, line: null, toolActions: [], focusedWindow: false, error: "LLM 未响应" };
+    }
+
+    const msg1 = data1?.choices?.[0]?.message;
+    const rawToolCalls = Array.isArray(msg1?.tool_calls) ? msg1.tool_calls : [];
+
+    // Case A: Pure chat reply (no tool needed)
+    if (rawToolCalls.length === 0) {
+      const cleaned = cleanGeneratedLine(String(msg1?.content || ""));
+      if (!cleaned) {
+        return { ok: false, line: null, toolActions: [], focusedWindow: false, error: "空回复" };
+      }
+      session.messages.push({ role: "user", content: userContent });
+      session.messages.push({ role: "assistant", content: cleaned });
+      session.turns += 1;
+      session.lastUsedAt = Date.now();
+      if (deltasToAttach.length > 0) {
+        pendingMemoryDeltas = pendingMemoryDeltas.slice(deltasToAttach.length);
+      }
+      recordSpokenLine(cleaned);
+      return { ok: true, line: cleaned, toolActions: [], focusedWindow: false };
+    }
+
+    // Case B: Bounded 1-round tool execution (max 3 tool calls in one turn, never loops!)
+    const boundedCalls = rawToolCalls.slice(0, 3);
+    const normalizedCalls = boundedCalls.map((tc: any, idx: number) => ({
+      id: String(tc?.id || `call_${Date.now()}_${idx}`),
+      type: "function" as const,
+      function: {
+        name: String(tc?.function?.name || ""),
+        arguments: typeof tc?.function?.arguments === "string"
+          ? tc.function.arguments
+          : JSON.stringify(tc?.function?.arguments || {})
+      }
+    }));
+
+    const toolActions: ToolActionSummary[] = [];
+    const toolResultMessages: ChatMessage[] = [];
+    let focusedWindow = false;
+
+    for (const tc of normalizedCalls) {
+      let parsedArgs: Record<string, any> = {};
+      try {
+        parsedArgs = JSON.parse(tc.function.arguments || "{}");
+      } catch {
+        parsedArgs = {};
+      }
+      const res = await executeTool(tc.function.name, parsedArgs);
+      toolActions.push(res);
+      if (res.focusedWindow) focusedWindow = true;
+      toolResultMessages.push({
+        role: "tool",
+        tool_call_id: tc.id,
+        content: JSON.stringify({ ok: res.ok, summary: res.summary })
+      });
+    }
+
+    const assistantToolMsg: ChatMessage = {
+      role: "assistant",
+      content: msg1?.content ? String(msg1.content) : null,
+      tool_calls: normalizedCalls
+    };
+
+    const turn2Messages: ChatMessage[] = [
+      ...turn1Messages,
+      assistantToolMsg,
+      ...toolResultMessages
+    ];
+
+    // Final 1-sentence confirmation reply: keep tool_choice:"auto" so KV-cache prefix stays 100% unified (never split!),
+    // while our server-side loop terminates strictly after this single reply!
+    const data2 = await callCompletion(turn2Messages, "auto", 80, true);
+    let finalLine = cleanGeneratedLine(String(data2?.choices?.[0]?.message?.content || ""));
+    if (!finalLine) {
+      finalLine = toolActions.map((a) => a.summary).filter(Boolean).join("，") || "搞定啦～🍷";
+    }
+
+    // Strictly append-only commit to sticky session so next turn stays 93%+ KV-cached!
+    session.messages.push({ role: "user", content: userContent });
+    session.messages.push(assistantToolMsg);
+    for (const tm of toolResultMessages) session.messages.push(tm);
+    session.messages.push({ role: "assistant", content: finalLine });
+    session.turns += 1;
+    session.lastUsedAt = Date.now();
+    if (deltasToAttach.length > 0) {
+      pendingMemoryDeltas = pendingMemoryDeltas.slice(deltasToAttach.length);
+    }
+    recordSpokenLine(finalLine);
+
+    return { ok: true, line: finalLine, toolActions, focusedWindow };
+  } catch (err) {
+    return { ok: false, line: null, toolActions: [], focusedWindow: false, error: String(err) };
+  }
+}

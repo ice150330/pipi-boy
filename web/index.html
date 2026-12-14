@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>梵醺儿 · Fan Soule</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="mode-kitty_bar">
+  <!-- Normal bar / bottom-bezel / side-wall / dock / free stage -->
+  <div id="stage">
+    <!-- Multi-agent / Herdr clones shelf ("酒桌开趴分身术") -->
+    <div id="clones-bar" aria-label="Active Agents"></div>
+
+    <!-- Main Fan Xun'er anchor -->
+    <div id="main-pet-wrap">
+      <!-- Upright overlays (bubble / music pill / ethanol card) -->
+      <div id="pet-overlays">
+        <div id="bubble" class="hidden">
+          <span id="bubble-text"></span>
+        </div>
+
+        <div id="music-pill" class="hidden hit-target" title="正在播放 · 点击控制音乐">
+          <div class="eq-bars" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <div class="music-meta">
+            <span id="music-title"></span>
+          </div>
+          <button id="btn-music-play" class="music-btn" type="button" title="播放/暂停">⏯</button>
+          <button id="btn-music-next" class="music-btn" type="button" title="下一首">⏭</button>
+        </div>
+
+        <div id="timer-pill" class="hidden hit-target" title="轻量气泡倒计时">
+          <span class="timer-icon">⏱</span>
+          <span id="timer-countdown">00:00</span>
+          <span id="timer-label"></span>
+          <button id="btn-timer-cancel" class="timer-cancel" type="button" title="取消倒计时">×</button>
+        </div>
+
+        <div id="jump-pill" class="hidden hit-target" title="点击立刻聚焦对应窗口">
+          <span class="jump-dot" aria-hidden="true"></span>
+          <span id="jump-label">点我切回窗口</span>
+          <span class="jump-arrow">↗</span>
+          <button id="btn-jump-dismiss" class="timer-cancel" type="button" title="忽略">×</button>
+        </div>
+
+        <form id="chat-bar" class="hidden hit-target" autocomplete="off">
+          <input id="chat-input" type="text" maxlength="220" placeholder="跟醺儿说一句…（定倒计时/切歌/记事/闲聊）" />
+          <button id="btn-chat-send" type="submit" title="发送 (Enter)">↵</button>
+        </form>
+
+        <div id="ethanol-card" class="hidden" title="点击 /compact 或点我醒酒">
+          <img id="ethanol-img" src="/assets/gifs/fan_62.jpg" alt="生命之水" />
+          <div class="ethanol-tag">生命之水 99.5% · 该醒酒了!</div>
+        </div>
+
+        <!-- Mini-TV easter egg for fan_59.gif (opaque pink-bg chibi dance clip) -->
+        <div id="dance-tv" class="hidden hit-target" title="点击关闭小电视">
+          <div class="dance-tv-bar">
+            <span>📺 梵醺儿跳舞时间</span>
+            <button id="btn-dance-close" type="button" title="关闭">×</button>
+          </div>
+          <img id="dance-tv-img" src="" alt="梵醺儿跳舞" draggable="false" />
+        </div>
+      </div>
+
+      <!-- Main pet interactive container -->
+      <div id="main-pet" class="hit-target" title="单击戳梵醺儿 · 双击藏猫猫干杯 · 拖拽移动 · 右键酒单">
+        <!-- Hover mini HUD -->
+        <div id="hud">
+          <div class="hud-row">
+            <span class="hud-label">🍷 醉酒度</span>
+            <span id="hud-bac-val">0%</span>
+          </div>
+          <div class="bac-track">
+            <div id="hud-bac-fill"></div>
+          </div>
+          <div class="hud-meta">
+            <span id="hud-ctx">Ctx --</span>
+            <span id="hud-sit">⏱ 0m</span>
+            <span id="hud-state-badge">待机</span>
+          </div>
+          <div id="hud-magpie" class="hud-magpie hidden">
+            <span id="hud-magpie-model">🐦 Magpie</span>
+            <span id="hud-magpie-cost">$0.00</span>
+          </div>
+        </div>
+
+        <!-- Particle burst layer -->
+        <div id="particles"></div>
+
+        <!-- Horizon-clipped viewport so flat-cut half-body waist NEVER floats exposed! -->
+        <div id="pet-clip">
+          <div id="pet-rig">
+            <img id="pet-sprite" src="/assets/gifs/fan_33.gif" alt="梵醺儿" draggable="false" />
+          </div>
+        </div>
+
+        <!-- Sleek mini neon bar counter shelf (shown ONLY in free-floating drag mode!) -->
+        <div id="bar-ledge" aria-hidden="true">
+          <span class="ledge-glow"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Grounded anti-sedentary tactical wiggle along window/screen rim (NEVER floating in mid-air!) -->
+  <div id="wiggle-overlay" class="hidden">
+    <div id="wiggle-runner" class="hit-target">
+      <div id="wiggle-bubble">
+        <div id="wiggle-text">坐太久啦！醺儿沿着底边蠕动提醒——快起身喝水拉伸！</div>
+        <div class="wiggle-actions">
+          <button id="btn-wiggle-drink" type="button">🥂 干杯！我喝水了</button>
+          <button id="btn-wiggle-snooze" type="button">⏳ 再苟 10 分钟</button>
+        </div>
+      </div>
+      <div id="wiggle-clip">
+        <img id="wiggle-sprite" src="/assets/gifs/fan_56.gif" alt="梵醺儿战术蠕动" draggable="false" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Right-click custom context menu -->
+  <div id="context-menu" class="hidden hit-target">
+    <div class="menu-header">🍷 梵醺儿酒单</div>
+    <button data-action="drink">🍷 倒一杯 (+12% BAC)</button>
+    <button data-action="ethanol">🧪 灌生命之水 (99.5%!)</button>
+    <button data-action="sober">💧 喝水醒酒 / 重置久坐</button>
+    <button data-action="chat_random">✨ 让醺儿随口说一句</button>
+    <button data-action="wiggle">🐛 触发防久坐边缘蠕动</button>
+    <button data-action="dance_tv">📺 看梵醺儿跳舞 (小电视)</button>
+    <button data-action="crawl_toggle">🐛 开关闲时沿边蠕动</button>
+    <div class="menu-sep"></div>
+    <button data-action="music_toggle">🎵 开关音乐联动</button>
+    <button data-action="music_next">⏭ 切下一首歌</button>
+    <div class="menu-sep"></div>
+    <div class="menu-sublabel">停靠模式</div>
+    <button data-mode="focused">🎯 跟随聚焦对话框 (爬上蠕动)</button>
+    <button data-mode="kitty">🍺 仅贴 Kitty 酒桌</button>
+    <button data-mode="edge_right">🧱 右边缘横向探头</button>
+    <button data-mode="dock_bottom">⚓ 底部 Dock 上沿</button>
+    <button data-mode="free">🪽 自由小酒台</button>
+    <div class="menu-sep"></div>
+    <div class="menu-sublabel">全屏策略（零穿帮）</div>
+    <button data-fs="bottom_peek">👀 全屏：底边缩头探头</button>
+    <button data-fs="side_peek">🧱 全屏：右侧 90° 贴墙探头</button>
+    <button data-fs="hide">🫥 全屏：自动隐身</button>
+    <div class="menu-sep"></div>
+    <button data-action="open_settings">📓 小酒本 & 偏好设置…</button>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
