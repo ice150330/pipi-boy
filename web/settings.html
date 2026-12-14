@@ -707,6 +707,16 @@
     </div>
     <div class="row">
       <div class="row-label">
+        <strong>↗ 一键切回完工窗口快捷键</strong>
+        <small>后台任务完工或等审批时一键跳回对应窗口（macOS 下 Win 键即 Cmd，默认 Cmd+.）</small>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button id="btn-jump-hotkey-rec" class="btn" type="button" style="min-width:116px;">Cmd+.</button>
+        <button id="btn-jump-hotkey-clear" class="btn secondary" type="button" style="padding:5px 8px;" title="禁用快捷键">禁用</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-label">
         <strong>⌨️ 全局老板键（一键隐身 / 显示）</strong>
         <small>点击右侧按钮后直接按下新组合键（需含 ⌘/⌃/⌥/⇧ 修饰键）</small>
       </div>
@@ -833,6 +843,7 @@
       $("systemAlertsEnabled").checked = current.systemAlertsEnabled !== false;
       renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
       renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
+      renderJumpHotkey(current.jumpHotkey ?? "Cmd+.");
       $("sedentaryMinutes").value = current.sedentaryMinutes;
       $("sedentaryMinutes-val").textContent = `${current.sedentaryMinutes} 分钟`;
       $("longThinkingSeconds").value = current.longThinkingSeconds;
@@ -873,7 +884,7 @@
     $("llmModel").addEventListener("change", (e) => patchSettings({ llmModel: e.target.value }));
     $("llmBaseUrl").addEventListener("change", (e) => patchSettings({ llmBaseUrl: e.target.value.trim() }));
     $("llmApiKey").addEventListener("change", (e) => patchSettings({ llmApiKey: e.target.value.trim() }));
-    let recordingTarget = null; // null | "boss" | "chat"
+    let recordingTarget = null; // null | "boss" | "chat" | "jump"
     function renderBossHotkey(spec) {
       const btn = $("btn-hotkey-rec");
       if (!btn) return;
@@ -885,6 +896,12 @@
       if (!btn) return;
       btn.textContent = spec ? spec : "已禁用（点击录制）";
       btn.style.borderColor = recordingTarget === "chat" ? "#8be9fd" : "";
+    }
+    function renderJumpHotkey(spec) {
+      const btn = $("btn-jump-hotkey-rec");
+      if (!btn) return;
+      btn.textContent = spec ? spec : "已禁用（点击录制）";
+      btn.style.borderColor = recordingTarget === "jump" ? "#8be9fd" : "";
     }
 
     function codeToKeyName(e) {
@@ -903,6 +920,7 @@
     $("btn-hotkey-rec").addEventListener("click", () => {
       recordingTarget = recordingTarget === "boss" ? null : "boss";
       renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
+      renderJumpHotkey(current.jumpHotkey ?? "Cmd+.");
       if (recordingTarget === "boss") {
         $("btn-hotkey-rec").textContent = "请按组合键 (Esc取消)…";
         $("btn-hotkey-rec").style.borderColor = "#8be9fd";
@@ -919,6 +937,7 @@
     $("btn-chat-hotkey-rec").addEventListener("click", () => {
       recordingTarget = recordingTarget === "chat" ? null : "chat";
       renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
+      renderJumpHotkey(current.jumpHotkey ?? "Cmd+.");
       if (recordingTarget === "chat") {
         $("btn-chat-hotkey-rec").textContent = "请按组合键 (Esc取消)…";
         $("btn-chat-hotkey-rec").style.borderColor = "#8be9fd";
@@ -932,6 +951,23 @@
       patchSettings({ chatHotkey: "" }).then(() => renderChatHotkey(""));
     });
 
+    $("btn-jump-hotkey-rec").addEventListener("click", () => {
+      recordingTarget = recordingTarget === "jump" ? null : "jump";
+      renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
+      renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
+      if (recordingTarget === "jump") {
+        $("btn-jump-hotkey-rec").textContent = "请按组合键 (Esc取消)…";
+        $("btn-jump-hotkey-rec").style.borderColor = "#8be9fd";
+      } else {
+        renderJumpHotkey(current.jumpHotkey ?? "Cmd+.");
+      }
+    });
+
+    $("btn-jump-hotkey-clear").addEventListener("click", () => {
+      recordingTarget = null;
+      patchSettings({ jumpHotkey: "" }).then(() => renderJumpHotkey(""));
+    });
+
     window.addEventListener("keydown", (e) => {
       if (!recordingTarget) return;
       e.preventDefault();
@@ -941,6 +977,7 @@
         recordingTarget = null;
         renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
         renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
+        renderJumpHotkey(current.jumpHotkey ?? "Cmd+.");
         return;
       }
       const keyName = codeToKeyName(e);
@@ -955,8 +992,10 @@
       recordingTarget = null;
       if (target === "boss") {
         patchSettings({ bossHotkey: spec }).then(() => renderBossHotkey(spec));
-      } else {
+      } else if (target === "chat") {
         patchSettings({ chatHotkey: spec }).then(() => renderChatHotkey(spec));
+      } else {
+        patchSettings({ jumpHotkey: spec }).then(() => renderJumpHotkey(spec));
       }
     }, true);
 

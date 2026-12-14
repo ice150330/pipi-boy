@@ -101,6 +101,7 @@ export interface UserSettings {
   systemAlertsEnabled: boolean;
   bossHotkey: string;
   chatHotkey: string;
+  jumpHotkey: string;
   sedentaryMinutes: number;
   longThinkingSeconds: number;
   launchAtLogin: boolean;
@@ -134,6 +135,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   systemAlertsEnabled: true,
   bossHotkey: "Cmd+Shift+.",
   chatHotkey: "Opt+Shift+Space",
+  jumpHotkey: "Cmd+.",
   sedentaryMinutes: Number(config.sedentaryMinutes || 45),
   longThinkingSeconds: Number(config.longThinkingSeconds || 15),
   launchAtLogin: false
@@ -232,6 +234,9 @@ function saveUserSettings(patch: Partial<UserSettings>): UserSettings {
   next.chatHotkey = typeof next.chatHotkey === "string"
     ? next.chatHotkey.trim().slice(0, 40)
     : DEFAULT_SETTINGS.chatHotkey;
+  next.jumpHotkey = typeof next.jumpHotkey === "string"
+    ? next.jumpHotkey.trim().slice(0, 40)
+    : DEFAULT_SETTINGS.jumpHotkey;
   const cleanedWiggle = Array.isArray(next.wiggleGifs)
     ? next.wiggleGifs.filter((g) => VALID_WIGGLE_GIFS.has(g))
     : [];
@@ -625,6 +630,8 @@ function inferAppHintsForAgent(agentOrSource: string, explicitApp?: string): str
   return [...new Set(hints)];
 }
 
+let lastJumpTarget: JumpTarget | null = null;
+
 function getActiveJumpTarget(): JumpTarget | null {
   if (!activeJumpTarget) return null;
   if (Date.now() >= activeJumpTarget.expiresAt) {
@@ -632,6 +639,15 @@ function getActiveJumpTarget(): JumpTarget | null {
     return null;
   }
   return activeJumpTarget;
+}
+
+function getRecentJumpTarget(maxAgeMs = 15 * 60 * 1000): JumpTarget | null {
+  const active = getActiveJumpTarget();
+  if (active) return active;
+  if (lastJumpTarget && Date.now() - lastJumpTarget.createdAt <= maxAgeMs) {
+    return lastJumpTarget;
+  }
+  return null;
 }
 
 function isFocusedOnAppHints(appHints: string[]): boolean {
@@ -673,6 +689,7 @@ function armJumpTarget(params: {
     createdAt: now,
     expiresAt: now + (params.ttlMs ?? 45000)
   };
+  lastJumpTarget = activeJumpTarget;
 }
 
 // Magpie gateway auto-discovery & telemetry state
@@ -2255,7 +2272,7 @@ function handleEvent(ev: Record<string, any>) {
         duration: 210
       };
       musicMockUntil = Date.now() + Number(ev.durationMs || 25000);
-      announceTrackIfChanged(musicState);
+      announceTrackIfChanged(musicState, true);
       refreshMood(true);
       broadcastSnapshot();
       break;
@@ -2488,18 +2505,20 @@ setInterval(() => {
   void maybeAutoConsolidateMemory(getLlmConfig());
 }, 30 * 60 * 1000);
 
-function announceTrackIfChanged(info: NowPlayingInfo) {
+function announceTrackIfChanged(info: NowPlayingInfo, isMock = false) {
   const key = `${info.app}:${info.title}:${info.artist}`;
   if (key === lastAnnouncedTrack) return;
   lastAnnouncedTrack = key;
-  recordSongPlay(info.title, info.artist);
-  ensureTodayStats();
-  const sk = `${info.title}||${info.artist}`;
-  dailyStats.songs[sk] = {
-    title: info.title,
-    artist: info.artist,
-    count: (dailyStats.songs[sk]?.count || 0) + 1
-  };
+  if (!isMock) {
+    recordSongPlay(info.title, info.artist);
+    ensureTodayStats();
+    const sk = `${info.title}||${info.artist}`;
+    dailyStats.songs[sk] = {
+      title: info.title,
+      artist: info.artist,
+      count: (dailyStats.songs[sk]?.count || 0) + 1
+    };
+  }
   const lineKey = `music_${info.vibe}`;
   const artistStr = info.artist ? ` — ${info.artist}` : "";
   const fallback = lineFor(lineKey, { title: info.title.slice(0, 24), artist: artistStr });
@@ -2532,7 +2551,7 @@ async function syncMusic() {
       broadcastSnapshot();
     }
   } else if (prevPlaying) {
-    lastAnnouncedTrack = "";
+    // Keep lastAnnouncedTrack intact across pause/resume so resuming the same track never double-counts!
     refreshMood(true);
     broadcastSnapshot();
   }
@@ -3260,7 +3279,8 @@ const server = Bun.serve({
     }
 
     if (url.pathname === "/jump/focus" && req.method === "POST") {
-      const target = getActiveJumpTarget();
+      const body = await req.json().catch(() => ({}));
+      const target = body?.allowRecent ? getRecentJumpTarget() : getActiveJumpTarget();
       if (!target) {
         return Response.json({ ok: false, error: "no active jump target" });
       }

@@ -422,12 +422,14 @@
     if (snap.settings) {
       const prevBossKey = state.settings?.bossHotkey;
       const prevChatKey = state.settings?.chatHotkey;
+      const prevJumpKey = state.settings?.jumpHotkey;
       state.settings = { ...state.settings, ...snap.settings };
       life.wigglePatrol = Boolean(state.settings.wigglePatrol);
       if (
         !hostSettingsSynced ||
         (typeof snap.settings.bossHotkey === "string" && snap.settings.bossHotkey !== prevBossKey) ||
-        (typeof snap.settings.chatHotkey === "string" && snap.settings.chatHotkey !== prevChatKey)
+        (typeof snap.settings.chatHotkey === "string" && snap.settings.chatHotkey !== prevChatKey) ||
+        (typeof snap.settings.jumpHotkey === "string" && snap.settings.jumpHotkey !== prevJumpKey)
       ) {
         hostSettingsSynced = true;
         postBridge({ type: "applySettings", settings: state.settings });
@@ -1786,6 +1788,15 @@
   window.__fanSnapToast = (msg) => {
     if (!msg || state.settings?.bubblesEnabled === false) return;
     showBubble(String(msg), "normal", 2800);
+  };
+
+  window.__fanJumpAck = () => {
+    state.jumpTarget = null;
+    if (jumpPill) jumpPill.classList.add("hidden");
+    document.body.classList.remove("has-jump-target");
+    triggerSquash(0.92, 1.12, -90, 45);
+    spawnParticles(["⚡", "✨", "🍷"], 5);
+    reportHitRects(true);
   };
 
   window.__fanDragVel = (vx, vy) => {

@@ -557,19 +557,26 @@ export function recordSongPlay(title: string, artist: string) {
   const cleanArtist = artist.trim().slice(0, 36);
   if (!cleanTitle) return;
   touchToday();
+  const nowMs = Date.now();
   const existing = notebook.habits.favoriteSongs.find(
     (s) => s.title.toLowerCase() === cleanTitle.toLowerCase()
-  );
+  ) as ({ title: string; artist: string; plays: number; lastPlayed: string; lastPlayedMs?: number } | undefined);
   if (existing) {
+    // Prevent double-counting on pause/resume or daemon restart while the same song is playing (10 min cooldown)
+    if (existing.lastPlayedMs && nowMs - existing.lastPlayedMs < 10 * 60 * 1000) {
+      return;
+    }
     existing.plays += 1;
     existing.lastPlayed = todayStr();
+    existing.lastPlayedMs = nowMs;
     if (cleanArtist && !existing.artist) existing.artist = cleanArtist;
   } else {
-    notebook.habits.favoriteSongs.push({
+    (notebook.habits.favoriteSongs as Array<{ title: string; artist: string; plays: number; lastPlayed: string; lastPlayedMs?: number }>).push({
       title: cleanTitle,
       artist: cleanArtist,
       plays: 1,
-      lastPlayed: todayStr()
+      lastPlayed: todayStr(),
+      lastPlayedMs: nowMs
     });
   }
   notebook.habits.favoriteSongs.sort((a, b) => b.plays - a.plays || b.lastPlayed.localeCompare(a.lastPlayed));

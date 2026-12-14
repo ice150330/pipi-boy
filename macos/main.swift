@@ -227,6 +227,8 @@ private func bossKeyHandler(_ nextHandler: EventHandlerCallRef?, _ event: EventR
     DispatchQueue.main.async {
         if id == 2 {
             gBossKeyDelegate?.openQuickChat()
+        } else if id == 3 {
+            gBossKeyDelegate?.triggerJumpBackHotkey()
         } else {
             gBossKeyDelegate?.toggleHide()
         }
@@ -298,12 +300,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var hideFromScreenShare: Bool = true
     var bossKeyRef: EventHotKeyRef? = nil
     var chatKeyRef: EventHotKeyRef? = nil
+    var jumpKeyRef: EventHotKeyRef? = nil
     var chatPrevApp: NSRunningApplication? = nil
     var bossKeyHandlerInstalled: Bool = false
     var bossHotkeySpec: String = "Cmd+Shift+."
     var bossHotkeyDisplay: String = "⇧⌘."
     var chatHotkeySpec: String = "Opt+Shift+Space"
     var chatHotkeyDisplay: String = "⌥⇧Space"
+    var jumpHotkeySpec: String = "Cmd+."
+    var jumpHotkeyDisplay: String = "⌘."
     var lastAudioDeviceName: String = ""
     var isHiddenPet = false
     var isAutoHiddenForFullscreen = false
@@ -594,9 +599,62 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         chatHotkeyDisplay = parsed.display
     }
 
+    func applyJumpHotkey(_ spec: String) {
+        if let ref = jumpKeyRef {
+            UnregisterEventHotKey(ref)
+            jumpKeyRef = nil
+        }
+        jumpHotkeySpec = spec
+        guard let parsed = parseHotkeySpec(spec) else {
+            jumpHotkeyDisplay = ""
+            return
+        }
+        if !bossKeyHandlerInstalled {
+            gBossKeyDelegate = self
+            var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            InstallEventHandler(GetApplicationEventTarget(), bossKeyHandler, 1, &eventType, nil, nil)
+            bossKeyHandlerInstalled = true
+        }
+        let jumpHotKeyID = EventHotKeyID(signature: OSType(0x46534A50), id: 3) // 'FSJP'
+        RegisterEventHotKey(parsed.keyCode, parsed.modifiers, jumpHotKeyID, GetApplicationEventTarget(), 0, &jumpKeyRef)
+        jumpHotkeyDisplay = parsed.display
+    }
+
     func registerGlobalBossKey() {
         applyBossHotkey(bossHotkeySpec)
         applyChatHotkey(chatHotkeySpec)
+        applyJumpHotkey(jumpHotkeySpec)
+    }
+
+    @objc func triggerJumpBackHotkey() {
+        let url = daemonURL.appendingPathComponent("jump/focus")
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 2.0
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["allowRecent": true], options: [])
+
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+            guard let self = self else { return }
+            guard let data = data,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  (obj["ok"] as? Bool) == true,
+                  let target = obj["target"] as? [String: Any] else {
+                DispatchQueue.main.async {
+                    if !self.isHiddenPet && !self.isAutoHiddenForFullscreen {
+                        self.webView.evaluateJavaScript("window.__fanSnapToast && window.__fanSnapToast('🍷 暂时没有待切回的后台任务窗口哦达令～');", completionHandler: nil)
+                    }
+                }
+                return
+            }
+            let hints = (target["appHints"] as? [String]) ?? []
+            let bundleId = target["bundleId"] as? String
+            let titleHint = target["titleHint"] as? String
+            DispatchQueue.main.async {
+                self.focusTargetWindow(appHints: hints, bundleId: bundleId, titleHint: titleHint)
+                self.webView.evaluateJavaScript("window.__fanJumpAck && window.__fanJumpAck();", completionHandler: nil)
+            }
+        }.resume()
     }
 
     @objc func openQuickChat() {
@@ -1057,6 +1115,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 }
                 if let chk = s["chatHotkey"] as? String, chk != self.chatHotkeySpec {
                     self.applyChatHotkey(chk)
+                }
+                if let jhk = s["jumpHotkey"] as? String, jhk != self.jumpHotkeySpec {
+                    self.applyJumpHotkey(jhk)
                 }
                 if needsMove {
                     self.updateWindowPosition(force: true)
