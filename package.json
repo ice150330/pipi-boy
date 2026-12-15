@@ -1,14 +1,20 @@
 {
   "name": "fan-soule",
-  "version": "0.1.0",
-  "description": "梵醺儿（六妹）Vibe Coding 桌宠 — 深度联动 Kitty / Herdr / Pi / OMP",
+  "version": "0.2.0",
+  "description": "梵·醺儿（Fan Soule）macOS 原生透明浮窗桌宠 — 万魔殿轮盘拼酒、63张表情图鉴、活人感 LLM 与 Vibe Coding 深度联动",
   "private": true,
   "type": "module",
+  "license": "MIT",
   "scripts": {
-    "build:mac": "bash macos/build.sh",
-    "daemon": "bun run daemon/server.ts",
     "start": "bash bin/fan-soule start",
     "stop": "bash bin/fan-soule stop",
+    "restart": "bash bin/fan-soule restart",
+    "status": "bash bin/fan-soule status",
+    "daemon": "bun run daemon/server.ts",
+    "test": "bun test",
+    "build:mac": "bash macos/build.sh",
+    "package:mac": "bash scripts/package-mac.sh",
+    "check": "bun test && bash macos/build.sh",
     "install:hooks": "bash integrations/install-integrations.sh"
   }
 }

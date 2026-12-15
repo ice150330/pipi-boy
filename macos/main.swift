@@ -357,6 +357,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var audioMeter: SystemAudioMeter? = nil
     var audioStopTimer: Timer? = nil
     var audioMeterStatus: String = "idle"
+    var managedDaemonProcess: Process? = nil
 
     // Menu references for checkmark state
     var modeItems: [AnchorMode: NSMenuItem] = [:]
@@ -381,6 +382,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             daemonURL = url
         }
 
+        ensureBundledDaemonIfNeeded()
         setupMenuBar()
         setupPanel()
         observeWorkspaceNotifications()
@@ -388,6 +390,81 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         observeAudioOutputDevice()
         loadWebView()
         startTrackingTimers()
+    }
+
+    func isDaemonReachable(timeoutSec: Double = 0.25) -> Bool {
+        let sem = DispatchSemaphore(value: 0)
+        var ok = false
+        var req = URLRequest(url: daemonURL.appendingPathComponent("health"))
+        req.timeoutInterval = timeoutSec
+        URLSession.shared.dataTask(with: req) { _, resp, err in
+            if err == nil, let http = resp as? HTTPURLResponse, http.statusCode == 200 {
+                ok = true
+            }
+            sem.signal()
+        }.resume()
+        _ = sem.wait(timeout: .now() + timeoutSec + 0.05)
+        return ok
+    }
+
+    func ensureBundledDaemonIfNeeded() {
+        guard let resURL = Bundle.main.resourceURL else { return }
+        let daemonBin = resURL.appendingPathComponent("fan-soule-daemon")
+        guard FileManager.default.isExecutableFile(atPath: daemonBin.path) else { return }
+        // If an external/dev daemon is already listening on the configured port, attach to it cleanly
+        if isDaemonReachable(timeoutSec: 0.2) { return }
+
+        let fm = FileManager.default
+        let appSupport = fm.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/FanSoule", isDirectory: true)
+        let logDir = fm.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/FanSoule", isDirectory: true)
+        try? fm.createDirectory(at: appSupport, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: logDir, withIntermediateDirectories: true)
+
+        let logFile = logDir.appendingPathComponent("daemon.log")
+        if !fm.fileExists(atPath: logFile.path) {
+            fm.createFile(atPath: logFile.path, contents: nil)
+        }
+
+        let proc = Process()
+        proc.executableURL = daemonBin
+        var env = ProcessInfo.processInfo.environment
+        env["FAN_SOULE_RESOURCES_DIR"] = resURL.path
+        env["FAN_SOULE_DATA_DIR"] = appSupport.path
+        env["FAN_SOULE_APP_PATH"] = Bundle.main.bundlePath
+        if let port = daemonURL.port {
+            env["FAN_SOULE_PORT"] = String(port)
+        }
+        proc.environment = env
+        if let fh = try? FileHandle(forWritingTo: logFile) {
+            fh.seekToEndOfFile()
+            proc.standardOutput = fh
+            proc.standardError = fh
+        }
+        do {
+            try proc.run()
+            managedDaemonProcess = proc
+            // Wait briefly for local Bun server to start listening before initial WKWebView load
+            for _ in 0..<12 {
+                if isDaemonReachable(timeoutSec: 0.15) { break }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        } catch {
+            managedDaemonProcess = nil
+        }
+    }
+
+    func stopManagedDaemon() {
+        if let proc = managedDaemonProcess, proc.isRunning {
+            proc.terminate()
+        }
+        managedDaemonProcess = nil
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        audioMeter?.stop()
+        stopManagedDaemon()
     }
 
     func observeWorkspaceNotifications() {
@@ -2659,6 +2736,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
     @objc func quitApp() {
         audioMeter?.stop()
+        stopManagedDaemon()
         NSApp.terminate(nil)
     }
 }

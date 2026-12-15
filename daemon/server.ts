@@ -66,10 +66,16 @@ import {
   type ToolActionSummary
 } from "./llm.ts";
 
-const ROOT = path.resolve(import.meta.dir, "..");
+const ROOT = process.env.FAN_SOULE_RESOURCES_DIR
+  ? path.resolve(process.env.FAN_SOULE_RESOURCES_DIR)
+  : path.resolve(import.meta.dir, "..");
+const DATA_DIR = process.env.FAN_SOULE_DATA_DIR
+  ? path.resolve(process.env.FAN_SOULE_DATA_DIR)
+  : path.join(ROOT, "config");
+fs.mkdirSync(DATA_DIR, { recursive: true });
 const CONFIG_PATH = path.join(ROOT, "config", "states.json");
-const USER_SETTINGS_PATH = path.join(ROOT, "config", "user-settings.json");
-const BAC_STATE_PATH = path.join(ROOT, "config", "bac-state.json");
+const USER_SETTINGS_PATH = path.join(DATA_DIR, "user-settings.json");
+const BAC_STATE_PATH = path.join(DATA_DIR, "bac-state.json");
 const LAUNCH_AGENT_PATH = path.join(os.homedir(), "Library", "LaunchAgents", "dev.wkk.fan-soule.plist");
 const WEB_DIR = path.join(ROOT, "web");
 const ASSETS_DIR = path.join(ROOT, "assets");
@@ -149,6 +155,14 @@ function setLaunchAgent(enabled: boolean): boolean {
   try {
     if (enabled) {
       fs.mkdirSync(path.dirname(LAUNCH_AGENT_PATH), { recursive: true });
+      const appPath = process.env.FAN_SOULE_APP_PATH?.trim();
+      const logDir = appPath
+        ? path.join(os.homedir(), "Library", "Logs", "FanSoule")
+        : path.join(ROOT, "build");
+      fs.mkdirSync(logDir, { recursive: true });
+      const programArgs = appPath
+        ? `    <string>/usr/bin/open</string>\n    <string>-a</string>\n    <string>${appPath}</string>`
+        : `    <string>/bin/bash</string>\n    <string>${path.join(ROOT, "bin", "fan-soule")}</string>\n    <string>start</string>`;
       const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -157,16 +171,14 @@ function setLaunchAgent(enabled: boolean): boolean {
   <string>dev.wkk.fan-soule</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/bin/bash</string>
-    <string>${path.join(ROOT, "bin", "fan-soule")}</string>
-    <string>start</string>
+${programArgs}
   </array>
   <key>RunAtLoad</key>
   <true/>
   <key>StandardOutPath</key>
-  <string>${path.join(ROOT, "build", "launchd.out.log")}</string>
+  <string>${path.join(logDir, "launchd.out.log")}</string>
   <key>StandardErrorPath</key>
-  <string>${path.join(ROOT, "build", "launchd.err.log")}</string>
+  <string>${path.join(logDir, "launchd.err.log")}</string>
 </dict>
 </plist>
 `;

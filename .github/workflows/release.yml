@@ -1,0 +1,89 @@
+name: Release macOS App
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag (e.g. v0.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Package & Publish macOS Release (arm64)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Resolve release version
+        id: meta
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            RAW="${{ inputs.version }}"
+          else
+            RAW="${GITHUB_REF_NAME}"
+          fi
+          TAG="v${RAW#v}"
+          VER="${RAW#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Run test suite
+        run: bun test
+
+      - name: Import Apple signing certificate (optional)
+        if: ${{ secrets.MACOS_CERT_P12 != '' && secrets.MACOS_CERT_PASSWORD != '' }}
+        env:
+          CERT_B64: ${{ secrets.MACOS_CERT_P12 }}
+          CERT_PASS: ${{ secrets.MACOS_CERT_PASSWORD }}
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          CERT_FILE="$RUNNER_TEMP/cert.p12"
+          echo "$CERT_B64" | base64 --decode > "$CERT_FILE"
+          security create-keychain -p "ci-temp-pass" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "ci-temp-pass" "$KEYCHAIN"
+          security import "$CERT_FILE" -P "$CERT_PASS" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security list-keychain -d user -s "$KEYCHAIN"
+          if [[ -n "$SIGN_IDENTITY" ]]; then
+            echo "FAN_SOULE_SIGN_ID=${SIGN_IDENTITY}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build standalone FanSoule.app, DMG, ZIP, and SHA256SUMS
+        run: bash scripts/package-mac.sh --version "${{ steps.meta.outputs.version }}" --arch arm64
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "🍷 Fan Soule ${{ steps.meta.outputs.tag }}"
+          generate_release_notes: true
+          body: |
+            ## 🍷 Fan Soule ${{ steps.meta.outputs.tag }} — 梵·醺儿 macOS 桌宠
+
+            ### 下载与安装（无需安装 Bun，双击即用）
+            1. 下载下方的 `FanSoule-${{ steps.meta.outputs.tag }}-macos-arm64.dmg`（或 `.zip`），将 **`FanSoule.app`** 拖入 `应用程序 (Applications)`。
+            2. 如遇 macOS 提示「无法验证开发者 / 已损坏」（未公证的开源免费版本），在终端运行一次即可放行：
+               ```bash
+               xattr -cr /Applications/FanSoule.app
+               ```
+            3. 双击打开 `FanSoule.app`，菜单栏会出现 `🍷`，悬停在醺儿身上可一键升起 **万魔殿吧台拼酒**！
+
+            > 个人记忆与设置自动保存在 `~/Library/Application Support/FanSoule/`，升级覆盖 App 不会丢失你的小酒本与图鉴进度。
+          files: |
+            dist/FanSoule-*.dmg
+            dist/FanSoule-*.zip
+            dist/SHA256SUMS.txt

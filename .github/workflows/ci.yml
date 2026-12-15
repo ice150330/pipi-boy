@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    name: macOS Test & Build (arm64)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Run unit, catalog, and syntax tests
+        run: bun test
+
+      - name: Compile native macOS Swift app
+        run: bash macos/build.sh
+
+      - name: Verify standalone daemon compilation
+        run: |
+          bun build daemon/server.ts \
+            --compile \
+            --target=bun-darwin-arm64 \
+            --outfile=/tmp/fan-soule-daemon-ci
+          ls -lh /tmp/fan-soule-daemon-ci

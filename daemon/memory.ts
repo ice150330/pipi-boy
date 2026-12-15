@@ -73,7 +73,10 @@ export interface WineNotebook {
 }
 
 const ROOT = path.resolve(import.meta.dir, "..");
-const MEMORY_PATH = path.join(ROOT, "config", "memory.json");
+const DATA_DIR = process.env.FAN_SOULE_DATA_DIR
+  ? path.resolve(process.env.FAN_SOULE_DATA_DIR)
+  : path.join(ROOT, "config");
+const MEMORY_PATH = path.join(DATA_DIR, "memory.json");
 
 function todayStr(d = new Date()): string {
   const y = d.getFullYear();

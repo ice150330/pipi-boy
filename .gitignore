@@ -1,6 +1,8 @@
-# Build outputs & compiled macOS app bundle
+# Build & release outputs
 build/
+dist/
 *.app/
+*.dmg
 *.dSYM/
 
 # Runtime state, logs, personal settings & private memory (may contain API keys)
@@ -13,6 +15,7 @@ config/memory.json
 # Dependencies & caches
 node_modules/
 .bun/
+*.bun-build
 .swiftpm/
 *.tsbuildinfo
 

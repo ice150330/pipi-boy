@@ -8,8 +8,10 @@ MACOS_DIR="$CONTENTS/MacOS"
 
 mkdir -p "$MACOS_DIR"
 
-ARCH="$(uname -m)"
-echo "Compiling FanSoule macOS app ($ARCH)..."
+ARCH="${FAN_SOULE_ARCH:-$(uname -m)}"
+VERSION="${FAN_SOULE_VERSION:-$(node -p 'require("./package.json").version' 2>/dev/null || bun -e 'console.log(JSON.parse(require("fs").readFileSync("package.json","utf8")).version)' 2>/dev/null || echo '0.2.0')}"
+VERSION="${VERSION#v}"
+echo "Compiling FanSoule macOS app ($ARCH, v$VERSION)..."
 swiftc -O \
   -module-cache-path /tmp/fan-soule-module-cache \
   -target "${ARCH}-apple-macosx14.2" \
@@ -22,7 +24,7 @@ swiftc -O \
   -framework CoreAudio \
   -framework AudioToolbox
 
-cat > "$CONTENTS/Info.plist" << 'PLIST'
+cat > "$CONTENTS/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -34,11 +36,13 @@ cat > "$CONTENTS/Info.plist" << 'PLIST'
   <key>CFBundleIdentifier</key>
   <string>dev.wkk.fan-soule</string>
   <key>CFBundleVersion</key>
-  <string>0.1.0</string>
+  <string>${VERSION}</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.1.0</string>
+  <string>${VERSION}</string>
   <key>CFBundleExecutable</key>
   <string>FanSoule</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>LSMinimumSystemVersion</key>
