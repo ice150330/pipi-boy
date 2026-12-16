@@ -104,12 +104,22 @@ if [[ "$CREATE_DMG" == "1" ]]; then
   cp -R "$APP_DIR" "$DMG_STAGE/FanSoule.app"
   ln -s /Applications "$DMG_STAGE/Applications"
   echo "💿 Creating $DMG_NAME..."
-  hdiutil create \
-    -volname "FanSoule v${VERSION}" \
-    -srcfolder "$DMG_STAGE" \
-    -ov \
-    -format UDZO \
-    "$DMG_PATH" >/dev/null
+  for attempt in 1 2 3; do
+    if hdiutil create \
+      -volname "FanSoule v${VERSION}" \
+      -srcfolder "$DMG_STAGE" \
+      -ov \
+      -format UDZO \
+      "$DMG_PATH" >/dev/null; then
+      break
+    fi
+    if [[ "$attempt" -eq 3 ]]; then
+      echo "Failed to create DMG after 3 attempts" >&2
+      exit 1
+    fi
+    echo "Retrying hdiutil create (attempt $((attempt + 1))/3)..."
+    sleep 2
+  done
   rm -rf "$DMG_STAGE"
 fi
 
