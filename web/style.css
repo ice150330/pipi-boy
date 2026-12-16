@@ -106,6 +106,16 @@ html, body {
   pointer-events: none;
 }
 
+body.sensor-dim-ambient #pet-sprite,
+body.sensor-dim-ambient #pet-canvas {
+  filter: drop-shadow(0 0 13px rgba(255, 121, 198, 0.5)) drop-shadow(0 4px 14px rgba(189, 147, 249, 0.38));
+}
+
+body.sensor-overheat #pet-sprite,
+body.sensor-overheat #pet-canvas {
+  filter: drop-shadow(0 0 14px rgba(255, 120, 72, 0.6)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+}
+
 #pet-sprite.hidden,
 #pet-canvas.hidden {
   display: none !important;

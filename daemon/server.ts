@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ServerWebSocket } from "bun";
 import { focusHerdrPane, pollHerdrAgents, type HerdrAgentSnapshot } from "./herdr.ts";
+import { pollT3Code } from "./t3code.ts";
 import { classifyTrack, controlPlayer, pollNowPlaying, type NowPlayingInfo } from "./music.ts";
 import { pollSystemHealth, type SystemHealthSnapshot } from "./system.ts";
 import {
@@ -621,7 +622,9 @@ function inferAppHintsForAgent(agentOrSource: string, explicitApp?: string): str
     hints.push(explicitApp.trim());
   }
   const low = String(agentOrSource || "").toLowerCase();
-  if (low.includes("antigravity") || low === "agy" || low.includes("agy-cli")) {
+  if (low.includes("t3code") || low.includes("t3 code") || low === "t3") {
+    hints.push("T3 Code (Beta)", "T3 Code");
+  } else if (low.includes("antigravity") || low === "agy" || low.includes("agy-cli")) {
     hints.push("Antigravity");
   } else if (low.includes("cursor")) {
     hints.push("Cursor");
@@ -938,8 +941,8 @@ function classifyAppScene(appName: string, bundleId: string, title: string): App
   }
 
   // Coding / terminals / IDEs (also detect PR review tabs inside IDE!)
-  if (/\b(kitty|wezterm|iterm|terminal|ghostty|warp|alacritty|hyper|cursor|vscode|visual studio code|antigravity|windsurf|xcode|zed|neovide|sublime|nova|trae|intellij|pycharm|webstorm|goland|clion|android studio)\b/.test(hay) ||
-      /net\.kovidgoyal\.kitty|com\.microsoft\.vscode|com\.todesktop\.230313mzl4w4u92|com\.apple\.dt\.xcode|com\.jetbrains\./.test(hay)) {
+  if (/\b(kitty|wezterm|iterm|terminal|ghostty|warp|alacritty|hyper|cursor|vscode|visual studio code|antigravity|windsurf|xcode|zed|neovide|sublime|nova|trae|intellij|pycharm|webstorm|goland|clion|android studio|t3 code|t3code)\b/.test(hay) ||
+      /net\.kovidgoyal\.kitty|com\.microsoft\.vscode|com\.todesktop\.230313mzl4w4u92|com\.apple\.dt\.xcode|com\.jetbrains\.|com\.t3tools\.t3code/.test(hay)) {
     if (/(pull request|code review|diff)/.test(titleLow)) return "review";
     return "coding";
   }
@@ -2416,6 +2419,24 @@ function handleEvent(ev: Record<string, any>) {
       break;
     }
 
+    case "t3code_badge": {
+      const badgeCount = Number(ev.badgeCount || 1);
+      notifyT3CodeTransition(
+        "done",
+        badgeCount > 1 ? `T3 Code (${badgeCount}条待看)` : "T3 Code 完工",
+        "T3 Code 后台任务刚跑完或有新回复"
+      );
+      break;
+    }
+
+    case "t3code_badge_cleared": {
+      if (activeJumpTarget?.bundleId === "com.t3tools.t3code") {
+        activeJumpTarget = null;
+        broadcastSnapshot();
+      }
+      break;
+    }
+
     default: {
       refreshMood();
       broadcastSnapshot();
@@ -2987,8 +3008,103 @@ async function syncMagpieUsage() {
   }
 }
 
+let lastT3NotifyAt = 0;
+
+function notifyT3CodeTransition(kind: "done" | "blocked" | "error", label: string, detail?: string) {
+  const now = Date.now();
+  // Deduplicate if SQLite + trace + Dock badge fire within 4s for the same completion
+  if (now - lastT3NotifyAt < 4000) return;
+  lastT3NotifyAt = now;
+
+  markActivity();
+  const suffix = kind === "blocked" ? "等审批" : kind === "error" ? "报错" : "完工";
+  const jumpLabel = label.includes(suffix) || label.includes("待看") ? label : `${label} ${suffix}`;
+  armJumpTarget({
+    label: jumpLabel,
+    reason: kind,
+    appHints: ["T3 Code (Beta)", "T3 Code"],
+    bundleId: "com.t3tools.t3code",
+    ttlMs: 65000
+  });
+
+  // If user is already focused on T3 Code, don't nag with a jump-back bubble
+  if (isFocusedOnAppHints(["T3 Code (Beta)", "T3 Code"])) {
+    broadcastSnapshot();
+    return;
+  }
+
+  if (kind === "blocked") {
+    playSequence([{ mood: "waiting_approval", gif: "fan_17.gif", durationMs: 660, oneShot: true }]);
+    sendBubble(`⏳ ${jumpLabel}！点醺儿立刻切回 T3 Code～`, "normal", 6500);
+  } else if (kind === "error") {
+    playSequence([
+      { mood: "error", gif: "fan_47.gif", durationMs: 1800 },
+      { mood: "error", gif: "fan_46.gif", durationMs: 1600 }
+    ]);
+    speakLiving(
+      "T3 Code 后台任务报错了",
+      `${label} 出错了：${detail || "执行失败"}，提醒朋友点醺儿切回 T3 Code 看看`,
+      `⚠️ ${jumpLabel}！点醺儿切回 T3 Code 瞅瞅～`,
+      "error",
+      5800
+    );
+  } else {
+    const tTier = drunkTier();
+    playSequence(
+      tTier === "drunk" || tTier === "lifewater"
+        ? [
+            { mood: "drinking", gif: "fan_03.gif", durationMs: 1370, oneShot: true },
+            { mood: "idle_drunk", gif: "fan_15.gif", durationMs: 2400 }
+          ]
+        : [
+            { mood: "success", gif: "fan_29.gif", durationMs: 960, oneShot: true },
+            { mood: "success", gif: "fan_50.gif", durationMs: 2600 }
+          ]
+    );
+    speakLiving(
+      "T3 Code 后台任务完工了",
+      `${label} 刚跑完（${detail || "任务完成"}），自然提醒朋友点一下醺儿就能切回 T3 Code`,
+      `🍷 ${jumpLabel}啦！点我一下直接切回 T3 Code～`,
+      "success",
+      6000
+    );
+  }
+  broadcastSnapshot();
+}
+
+function syncT3Code() {
+  const snap = pollT3Code();
+  if (!snap.installed) return;
+
+  const activeIds = new Set<string>();
+  for (const a of snap.active) {
+    const id = `t3code:${a.threadId}`;
+    activeIds.add(id);
+    upsertAgent(id, {
+      label: a.label,
+      source: "t3code",
+      status: a.kind === "blocked" ? "blocked" : "working",
+      detail: a.detail
+    });
+    markActivity();
+  }
+
+  for (const [id, rec] of agents.entries()) {
+    if (rec.source === "t3code" && !activeIds.has(id)) {
+      agents.delete(id);
+    }
+  }
+
+  for (const tr of snap.transitions) {
+    if (tr.kind === "done" || tr.kind === "blocked" || tr.kind === "error") {
+      notifyT3CodeTransition(tr.kind, tr.label, tr.detail);
+    }
+  }
+}
+
 setInterval(() => {
   void syncHerdr();
+  syncT3Code();
 }, 2000);
 
 setInterval(() => {
@@ -3729,6 +3845,7 @@ loadBacState();
 refreshMood(true);
 console.log(`[fan-soule] daemon listening on http://127.0.0.1:${server.port} (restored BAC: ${bac}%)`);
 void syncHerdr();
+syncT3Code();
 void syncMusic();
 void syncSystemHealth();
 void syncMagpieStatusAndQuota().then(() => syncMagpieUsage());

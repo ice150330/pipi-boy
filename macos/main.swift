@@ -913,6 +913,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var audioMeter: SystemAudioMeter? = nil
     var audioStopTimer: Timer? = nil
     var audioMeterStatus: String = "idle"
+    var lastT3BadgeSeeded: Bool = false
+    var lastT3BadgeCount: Int = 0
     var managedDaemonProcess: Process? = nil
     var sensorHub: PhysicalSensorHub? = nil
     var physicalSensorsEnabled: Bool = true
@@ -1901,7 +1903,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             "终端": ["kitty", "Ghostty", "WezTerm", "iTerm2", "Terminal"],
             "浏览器": ["Google Chrome", "Safari", "Arc"],
             "chrome": ["Google Chrome"],
-            "设置": ["System Settings", "系统设置"]
+            "设置": ["System Settings", "系统设置"],
+            "t3": ["T3 Code (Beta)", "T3 Code"],
+            "t3code": ["T3 Code (Beta)", "T3 Code"],
+            "t3 code": ["T3 Code (Beta)", "T3 Code"],
+            "t3 code (beta)": ["T3 Code (Beta)", "T3 Code"]
         ]
         var out: [String] = []
         for h in hints {
@@ -2257,9 +2263,91 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             self.updateHitTestAndCursor()
         }
-        // Lightweight system idle-time sensor (zero permissions needed) for AFK sleep/wake & deep-flow pacing
+        // Lightweight system idle-time sensor + T3 Code Dock badge watcher (every 2s)
         idleTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             self?.reportUserIdleState()
+            self?.pollT3CodeDockBadge()
+        }
+    }
+
+    func pollT3CodeDockBadge() {
+        guard AXIsProcessTrusted() else { return }
+        let t3Running = NSWorkspace.shared.runningApplications.contains { app in
+            let bid = (app.bundleIdentifier ?? "").lowercased()
+            let name = (app.localizedName ?? "").lowercased()
+            return !app.isTerminated && (bid == "com.t3tools.t3code" || name.contains("t3 code"))
+        }
+        guard t3Running else {
+            lastT3BadgeSeeded = false
+            lastT3BadgeCount = 0
+            return
+        }
+        guard let dockApp = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.apple.dock" }) else {
+            return
+        }
+        let dockEl = AXUIElementCreateApplication(dockApp.processIdentifier)
+        var childrenRef: AnyObject?
+        guard AXUIElementCopyAttributeValue(dockEl, kAXChildrenAttribute as CFString, &childrenRef) == .success,
+              let children = childrenRef as? [AXUIElement] else { return }
+
+        var foundBadge = 0
+        var foundTile = false
+        for child in children {
+            var roleRef: AnyObject?
+            if AXUIElementCopyAttributeValue(child, kAXRoleAttribute as CFString, &roleRef) == .success,
+               (roleRef as? String) == "AXList" {
+                var itemsRef: AnyObject?
+                if AXUIElementCopyAttributeValue(child, kAXChildrenAttribute as CFString, &itemsRef) == .success,
+                   let items = itemsRef as? [AXUIElement] {
+                    for item in items {
+                        var titleRef: AnyObject?
+                        if AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &titleRef) == .success,
+                           let title = titleRef as? String,
+                           title.lowercased().contains("t3 code") {
+                            foundTile = true
+                            var labelRef: AnyObject?
+                            if AXUIElementCopyAttributeValue(item, "AXStatusLabel" as CFString, &labelRef) == .success,
+                               let statusStr = labelRef as? String {
+                                let trimmed = statusStr.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if let n = Int(trimmed) {
+                                    foundBadge = n
+                                } else if !trimmed.isEmpty {
+                                    foundBadge = 1
+                                }
+                            }
+                            break
+                        }
+                    }
+                }
+            }
+            if foundTile { break }
+        }
+        guard foundTile else { return }
+
+        if !lastT3BadgeSeeded {
+            lastT3BadgeSeeded = true
+            lastT3BadgeCount = foundBadge
+            return
+        }
+        if foundBadge > lastT3BadgeCount {
+            let delta = foundBadge - lastT3BadgeCount
+            lastT3BadgeCount = foundBadge
+            postDaemon(path: "event", payload: [
+                "type": "t3code_badge",
+                "source": "macos",
+                "badgeCount": foundBadge,
+                "delta": delta,
+                "app": "T3 Code (Beta)",
+                "bundleId": "com.t3tools.t3code"
+            ])
+        } else if foundBadge < lastT3BadgeCount {
+            lastT3BadgeCount = foundBadge
+            if foundBadge == 0 {
+                postDaemon(path: "event", payload: [
+                    "type": "t3code_badge_cleared",
+                    "source": "macos"
+                ])
+            }
         }
     }
 

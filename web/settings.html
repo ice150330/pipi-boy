@@ -838,6 +838,7 @@
       $("crawlIntervalSec").value = current.crawlIntervalSec;
       $("crawlIntervalSec-val").textContent = `${current.crawlIntervalSec}s`;
       $("dragEffects").checked = Boolean(current.dragEffects);
+      $("physicalSensorsEnabled").checked = current.physicalSensorsEnabled !== false;
 
       $("musicEnabled").checked = Boolean(current.musicEnabled);
       $("musicGrooveIntensity").value = current.musicGrooveIntensity;
