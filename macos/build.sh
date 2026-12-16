@@ -5,8 +5,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT/build/FanSoule.app"
 CONTENTS="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS/MacOS"
+RES_DIR="$CONTENTS/Resources"
 
-mkdir -p "$MACOS_DIR"
+mkdir -p "$MACOS_DIR" "$RES_DIR"
 
 ARCH="${FAN_SOULE_ARCH:-$(uname -m)}"
 VERSION="${FAN_SOULE_VERSION:-$(node -p 'require("./package.json").version' 2>/dev/null || bun -e 'console.log(JSON.parse(require("fs").readFileSync("package.json","utf8")).version)' 2>/dev/null || echo '0.2.0')}"
@@ -61,6 +62,16 @@ cat > "$CONTENTS/Info.plist" << PLIST
 </dict>
 </plist>
 PLIST
+
+# Bundle Fan Xun'er AppIcon.icns, logo.png & menu bar avatar icons
+if [[ ! -f "$ROOT/assets/AppIcon.icns" || ! -f "$ROOT/assets/menubar-icon@2x.png" ]] && [[ -f "$ROOT/scripts/generate-logo.swift" ]]; then
+  swift -module-cache-path /tmp/fan-soule-module-cache "$ROOT/scripts/generate-logo.swift" "$ROOT" >/dev/null 2>&1 || true
+fi
+for icon_file in AppIcon.icns logo.png menubar-icon.png menubar-icon@2x.png; do
+  if [[ -f "$ROOT/assets/$icon_file" ]]; then
+    cp "$ROOT/assets/$icon_file" "$RES_DIR/$icon_file"
+  fi
+done
 
 SIGN_ID="${FAN_SOULE_SIGN_ID:-}"
 if [[ -z "$SIGN_ID" ]]; then

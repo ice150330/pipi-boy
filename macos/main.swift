@@ -1546,10 +1546,48 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         stealthItem?.state = hideFromScreenShare ? .on : .off
     }
 
+    private func loadBundledImage(named baseName: String, ext: String = "png", pointSize: NSSize? = nil) -> NSImage? {
+        var candidates: [URL] = []
+        if let resDir = Bundle.main.resourceURL {
+            if ext == "png" {
+                candidates.append(resDir.appendingPathComponent("\(baseName)@2x.png"))
+            }
+            candidates.append(resDir.appendingPathComponent("\(baseName).\(ext)"))
+            candidates.append(resDir.appendingPathComponent("assets/\(baseName)@2x.png"))
+            candidates.append(resDir.appendingPathComponent("assets/\(baseName).\(ext)"))
+        }
+        // Dev checkout fallback: build/FanSoule.app -> ../../assets
+        let devAssets = Bundle.main.bundleURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("assets")
+        if ext == "png" {
+            candidates.append(devAssets.appendingPathComponent("\(baseName)@2x.png"))
+        }
+        candidates.append(devAssets.appendingPathComponent("\(baseName).\(ext)"))
+
+        for url in candidates where FileManager.default.fileExists(atPath: url.path) {
+            if let img = NSImage(contentsOf: url) {
+                if let sz = pointSize {
+                    img.size = sz
+                }
+                img.isTemplate = false
+                return img
+            }
+        }
+        return nil
+    }
+
     func setupMenuBar() {
+        if let appIcon = loadBundledImage(named: "AppIcon", ext: "icns") ?? loadBundledImage(named: "logo", ext: "png") {
+            NSApp.applicationIconImage = appIcon
+        }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            if let icon = sfSymbol("wineglass.fill", size: 14) {
+            if let avatar = loadBundledImage(named: "menubar-icon", ext: "png", pointSize: NSSize(width: 18, height: 18)) {
+                button.image = avatar
+                button.title = ""
+            } else if let icon = sfSymbol("wineglass.fill", size: 14) {
                 button.image = icon
                 button.title = ""
             } else {
@@ -1561,6 +1599,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let menu = NSMenu()
         let titleItem = NSMenuItem(title: "梵醺儿", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
+        if let miniLogo = loadBundledImage(named: "logo", ext: "png", pointSize: NSSize(width: 16, height: 16)) {
+            titleItem.image = miniLogo
+        }
         menu.addItem(titleItem)
         menu.addItem(.separator())
 

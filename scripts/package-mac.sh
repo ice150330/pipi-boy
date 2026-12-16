@@ -62,27 +62,16 @@ cp -R "$ROOT/assets" "$RES_DIR/assets"
 cp "$ROOT/config/states.json" "$RES_DIR/config/states.json"
 cp -R "$ROOT/integrations" "$RES_DIR/integrations"
 
-# 4. Generate native macOS AppIcon.icns from Fan Soule sprite (using built-in sips + iconutil)
-SRC_ICON="$ROOT/assets/gifs/fan_33.gif"
-if [[ -f "$SRC_ICON" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
-  echo "✨ Generating native AppIcon.icns..."
-  mkdir -p "$ICONSET_DIR"
-  BASE_PNG="$DIST_DIR/icon_base.png"
-  sips -s format png "$SRC_ICON" --out "$BASE_PNG" >/dev/null 2>&1 || true
-  if [[ -f "$BASE_PNG" ]]; then
-    # Pad to 1024x1024 square canvas with subtle dark pandemonium backdrop so Finder icon looks crisp
-    sips -Z 860 "$BASE_PNG" >/dev/null 2>&1 || true
-    sips -p 1024 1024 --padColor 1E142C "$BASE_PNG" >/dev/null 2>&1 || true
-    for sz in 16 32 128 256 512; do
-      sips -z "$sz" "$sz" "$BASE_PNG" --out "$ICONSET_DIR/icon_${sz}x${sz}.png" >/dev/null 2>&1 || true
-      sz2=$((sz * 2))
-      sips -z "$sz2" "$sz2" "$BASE_PNG" --out "$ICONSET_DIR/icon_${sz}x${sz}@2x.png" >/dev/null 2>&1 || true
-    done
-    iconutil -c icns "$ICONSET_DIR" -o "$RES_DIR/AppIcon.icns" >/dev/null 2>&1 || true
-    rm -f "$BASE_PNG"
-  fi
-  rm -rf "$ICONSET_DIR"
+# 4. Ensure polished Fan Xun'er AppIcon.icns & menu bar icons are bundled in Contents/Resources
+if [[ ! -f "$ROOT/assets/AppIcon.icns" || ! -f "$ROOT/assets/menubar-icon@2x.png" ]] && [[ -f "$ROOT/scripts/generate-logo.swift" ]]; then
+  echo "✨ Generating Fan Xun'er AppIcon.icns & logo assets..."
+  swift -module-cache-path /tmp/fan-soule-module-cache "$ROOT/scripts/generate-logo.swift" "$ROOT"
 fi
+for icon_file in AppIcon.icns logo.png menubar-icon.png menubar-icon@2x.png; do
+  if [[ -f "$ROOT/assets/$icon_file" ]]; then
+    cp "$ROOT/assets/$icon_file" "$RES_DIR/$icon_file"
+  fi
+done
 
 # 5. Re-sign complete standalone bundle (Developer ID / Apple Development if set, otherwise clean ad-hoc)
 SIGN_ID="${FAN_SOULE_SIGN_ID:-}"
