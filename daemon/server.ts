@@ -85,6 +85,9 @@ const PORT = Number(process.env.FAN_SOULE_PORT || config.port || 19527);
 
 export interface UserSettings {
   anchorMode: "focused" | "kitty" | "edge_right" | "dock_bottom" | "free";
+  windowEdge: "auto" | "top" | "bottom" | "right";
+  windowXRatio: number;
+  windowRightYRatio: number;
   fullscreenPolicy: "bottom_peek" | "side_peek" | "hide";
   scale: number;
   wigglePatrol: boolean;
@@ -105,6 +108,7 @@ export interface UserSettings {
   bubblesEnabled: boolean;
   hideFromScreenShare: boolean;
   systemAlertsEnabled: boolean;
+  physicalSensorsEnabled: boolean;
   bossHotkey: string;
   chatHotkey: string;
   jumpHotkey: string;
@@ -119,6 +123,9 @@ const VALID_MUSIC_HYPE_GIFS = new Set(["fan_28.gif", "fan_50.gif", "fan_48.gif",
 
 const DEFAULT_SETTINGS: UserSettings = {
   anchorMode: "focused",
+  windowEdge: "auto",
+  windowXRatio: 1.0,
+  windowRightYRatio: 0.42,
   fullscreenPolicy: "bottom_peek",
   scale: 1.0,
   wigglePatrol: false,
@@ -139,6 +146,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   bubblesEnabled: true,
   hideFromScreenShare: true,
   systemAlertsEnabled: true,
+  physicalSensorsEnabled: true,
   bossHotkey: "Cmd+Shift+.",
   chatHotkey: "Opt+Shift+Space",
   jumpHotkey: "Cmd+.",
@@ -231,6 +239,11 @@ function saveUserSettings(patch: Partial<UserSettings>): UserSettings {
     ...patch
   };
   next.scale = Math.min(1.5, Math.max(0.6, Number(next.scale || 1.0)));
+  if (next.windowEdge !== "auto" && next.windowEdge !== "top" && next.windowEdge !== "bottom" && next.windowEdge !== "right") {
+    next.windowEdge = "auto";
+  }
+  next.windowXRatio = Math.min(1.0, Math.max(0.0, Number(next.windowXRatio ?? 1.0)));
+  next.windowRightYRatio = Math.min(0.88, Math.max(0.05, Number(next.windowRightYRatio ?? 0.42)));
   next.crawlSpeed = Math.min(140, Math.max(24, Number(next.crawlSpeed || 48)));
   next.crawlIntervalSec = Math.min(180, Math.max(10, Number(next.crawlIntervalSec || 45)));
   next.musicGrooveIntensity = Math.min(1.6, Math.max(0, Number(next.musicGrooveIntensity ?? 1.0)));
@@ -735,6 +748,8 @@ let musicEnabled = userSettings.musicEnabled;
 let musicState: NowPlayingInfo | null = null;
 let musicMockUntil = 0;
 let lastAnnouncedTrack = "";
+let lastMusicBubbleAt = 0;
+let musicPausedSinceAt = Date.now();
 
 // Focused-app scene awareness, AFK sleep/wake & deep-flow protection
 type AppScene = "coding" | "review" | "research" | "chat" | "browser" | "media" | "design_write" | "game" | "other";
@@ -2242,6 +2257,117 @@ function handleEvent(ev: Record<string, any>) {
       break;
     }
 
+    case "sensor_lid_closing": {
+      if (!userSettings.physicalSensorsEnabled) break;
+      const angle = Number(ev.angle || 65);
+      playSequence([{ mood: "peek", gif: "fan_42.gif", durationMs: 3200 }]);
+      speakLiving(
+        "达令正在把笔记本屏幕缓缓合低",
+        `当前屏幕开合角约 ${angle}°，醺儿缩着身子扒着屏边依依不舍地偷看`,
+        `屏幕都压到 ${angle}° 啦…达令该不会要合盖丢下醺儿吧？👀`,
+        "normal",
+        4600
+      );
+      break;
+    }
+
+    case "sensor_lid_opened": {
+      if (!userSettings.physicalSensorsEnabled) break;
+      const angle = Number(ev.angle || 105);
+      playSequence([
+        { mood: "petted", gif: "fan_49.gif", durationMs: 950, oneShot: true },
+        { mood: "idle_sober", gif: "fan_31.gif", durationMs: 1400, oneShot: true }
+      ]);
+      speakLiving(
+        "达令突然掀开了笔记本屏幕盖子",
+        `屏幕一下掀到了 ${angle}°，醺儿被吓一小跳后开心地挥手迎候`,
+        "哇呀！突然掀盖吓我一跳～回来陪醺儿啦达令♪ 🍷",
+        "success",
+        4600
+      );
+      break;
+    }
+
+    case "sensor_overheat": {
+      if (!userSettings.physicalSensorsEnabled) break;
+      const tempText = ev.tempC ? `电池温度约 ${ev.tempC}°C` : `系统热状态 ${ev.thermalState || "serious"}`;
+      playSequence([
+        { mood: "dizzy", gif: "fan_46.gif", durationMs: 2200 },
+        { mood: "idle_drunk", gif: "fan_37.gif", durationMs: 2200 }
+      ]);
+      speakLiving(
+        "达令的 Mac 机身明显发烫了",
+        `${tempText}，醺儿热得脸红冒汗，调侃这温度都能温热红酒了`,
+        ev.tempC
+          ? `呜哇已经 ${ev.tempC}°C 啦！这台铁板烧都能给醺儿温热红酒了🥵`
+          : "呜哇电脑好烫！再烧下去万魔殿的冰块都要化光啦🥵",
+        "ethanol",
+        5400
+      );
+      break;
+    }
+
+    case "sensor_cooled": {
+      if (!userSettings.physicalSensorsEnabled) break;
+      playSequence([{ mood: "petted", gif: "fan_38.gif", durationMs: 2200 }]);
+      speakLiving(
+        "刚才发烫的 Mac 终于降温凉快下来了",
+        "醺儿舒了口气，觉得凉爽下来很惬意",
+        "呼～电脑终于凉快下来啦，冰块加满继续干杯🧊",
+        "success",
+        4200
+      );
+      break;
+    }
+
+    case "sensor_dim_ambient": {
+      if (!userSettings.physicalSensorsEnabled) break;
+      const pct = Number(ev.brightnessPct ?? 15);
+      playSequence([{ mood: "idle_tipsy", gif: "fan_35.gif", durationMs: 2400 }]);
+      speakLiving(
+        "达令把屏幕调得很暗，周围进入暗夜模式",
+        `当前屏幕亮度仅 ${pct}%，万魔殿霓虹微光亮起，氛围慵懒微醺`,
+        "光线暗下来啦…万魔殿的暗夜微醺氛围刚刚好哦，达令♪ 🌙",
+        "normal",
+        4800
+      );
+      break;
+    }
+
+    case "sensor_bright_flash": {
+      if (!userSettings.physicalSensorsEnabled) break;
+      playSequence([
+        { mood: "error", gif: "fan_47.gif", durationMs: 1200 },
+        { mood: "deadpan", gif: "fan_44.gif", durationMs: 2000 }
+      ]);
+      speakLiving(
+        "达令突然把屏幕亮度拉满，强光晃眼",
+        "酒之恶魔怕强光，眯眼吐槽自己快被晒化了",
+        "哇好刺眼！！酒之恶魔要被强光晒化啦，达令轻点调亮度☀️",
+        "normal",
+        4600
+      );
+      break;
+    }
+
+    case "sensor_force_squish": {
+      if (!userSettings.physicalSensorsEnabled) break;
+      recordPat();
+      checkAndAnnounceAchievements(2200);
+      playSequence([
+        { mood: "petted", gif: "fan_49.gif", durationMs: 1200 },
+        { mood: "petted", gif: "fan_48.gif", durationMs: 1800 }
+      ]);
+      speakLiving(
+        "达令用触控板 Force Touch 用力深按把醺儿按扁了",
+        "像被按成扁扁软绵小饼一样又羞又气地撒娇抗议",
+        "啪唧！！别再用力深按啦，要把醺儿按成扁扁酒饼了！！💫",
+        "normal",
+        4200
+      );
+      break;
+    }
+
     case "music_toggle": {
       const nextEnabled = ev.enabled !== undefined ? Boolean(ev.enabled) : !musicEnabled;
       saveUserSettings({ musicEnabled: nextEnabled });
@@ -2517,7 +2643,7 @@ setInterval(() => {
   void maybeAutoConsolidateMemory(getLlmConfig());
 }, 30 * 60 * 1000);
 
-function announceTrackIfChanged(info: NowPlayingInfo, isMock = false) {
+function announceTrackIfChanged(info: NowPlayingInfo, isMock = false, resumedFromLongSilence = false) {
   const key = `${info.app}:${info.title}:${info.artist}`;
   if (key === lastAnnouncedTrack) return;
   lastAnnouncedTrack = key;
@@ -2531,6 +2657,22 @@ function announceTrackIfChanged(info: NowPlayingInfo, isMock = false) {
       count: (dailyStats.songs[sk]?.count || 0) + 1
     };
   }
+  // Routine playlist track changes stay silent (she just grooves to the new BPM/vibe!).
+  // Only occasionally comment when explicitly testing, or starting a fresh music session after >=20m quiet,
+  // or very rarely (>=30m cooldown & not in deep flow / AFK / locked).
+  const now = Date.now();
+  const canChatter =
+    isMock ||
+    (
+      !isScreenLocked &&
+      !isUserAfk &&
+      !wiggleActive &&
+      !isInDeepFlow() &&
+      now - lastMusicBubbleAt >= 30 * 60 * 1000 &&
+      (resumedFromLongSilence || Math.random() < 0.2)
+    );
+  if (!canChatter) return;
+  lastMusicBubbleAt = now;
   const lineKey = `music_${info.vibe}`;
   const artistStr = info.artist ? ` — ${info.artist}` : "";
   const fallback = lineFor(lineKey, { title: info.title.slice(0, 24), artist: artistStr });
@@ -2553,9 +2695,10 @@ async function syncMusic() {
   musicState = info;
 
   if (info?.playing) {
+    const resumedFromLongSilence = !prevPlaying && (Date.now() - musicPausedSinceAt >= 20 * 60 * 1000);
     const nextKey = `${info.app}:${info.title}:${info.artist}`;
     if (nextKey !== prevKey) {
-      announceTrackIfChanged(info);
+      announceTrackIfChanged(info, false, resumedFromLongSilence);
       refreshMood(true);
       broadcastSnapshot();
     } else if (!prevPlaying) {
@@ -2563,6 +2706,7 @@ async function syncMusic() {
       broadcastSnapshot();
     }
   } else if (prevPlaying) {
+    musicPausedSinceAt = Date.now();
     // Keep lastAnnouncedTrack intact across pause/resume so resuming the same track never double-counts!
     refreshMood(true);
     broadcastSnapshot();

@@ -5,6 +5,295 @@ import ApplicationServices
 import Carbon
 import CoreAudio
 import AudioToolbox
+import Accelerate
+import IOKit
+import IOKit.hid
+
+struct PhysicalSensorSnapshot {
+    var lidAngle: Double? = nil       // degrees 0...180 (nil if no lid sensor)
+    var brightness: Double? = nil     // 0.0...1.0 (nil if unavailable)
+    var thermalState: String = "nominal" // nominal | fair | serious | critical
+    var batteryTempC: Double? = nil   // Celsius
+    var isDimAmbient: Bool = false
+    var isOverheating: Bool = false
+}
+
+final class PhysicalSensorHub {
+    typealias BrightnessFn = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
+
+    private var hidManager: IOHIDManager? = nil
+    private var lidDevice: IOHIDDevice? = nil
+    private var brightnessFn: BrightnessFn? = nil
+    private var fastTimer: Timer? = nil
+    private var slowTimer: Timer? = nil
+    private var enabled: Bool = true
+
+    private(set) var snapshot = PhysicalSensorSnapshot()
+    private var lastLidAngle: Double? = nil
+    private var lidHistory: [(t: TimeInterval, angle: Double)] = []
+    private var brightnessHistory: [(t: TimeInterval, val: Double)] = []
+    private var lastThermalHot: Bool = false
+    private var lastDimState: Bool = false
+
+    private var lastLidCloseEventAt: TimeInterval = 0
+    private var lastLidOpenEventAt: TimeInterval = 0
+    private var lastBrightFlashAt: TimeInterval = 0
+    private var lastDimEventAt: TimeInterval = 0
+    private var lastHotEventAt: TimeInterval = 0
+    private var lastCoolEventAt: TimeInterval = 0
+
+    var onSnapshot: ((PhysicalSensorSnapshot) -> Void)?
+    var onEvent: ((String, [String: Any]) -> Void)?
+
+    init() {
+        loadDisplayServices()
+        setupLidAngleHID()
+    }
+
+    deinit {
+        stop()
+    }
+
+    func setEnabled(_ flag: Bool) {
+        enabled = flag
+        if flag {
+            start()
+        } else {
+            stopTimers()
+        }
+    }
+
+    func start() {
+        guard enabled else { return }
+        stopTimers()
+        sampleSlowSensors()
+        sampleLidAngle()
+        onSnapshot?(snapshot)
+
+        // 5 Hz ultra-light lid angle polling (only runs actual HID call if lidDevice is present)
+        fastTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            self?.sampleLidAngle()
+        }
+        // 0.8 Hz thermal / battery temperature / display brightness polling
+        slowTimer = Timer.scheduledTimer(withTimeInterval: 1.25, repeats: true) { [weak self] _ in
+            self?.sampleSlowSensors()
+        }
+    }
+
+    func stop() {
+        stopTimers()
+        if let mgr = hidManager {
+            IOHIDManagerClose(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
+            hidManager = nil
+        }
+        lidDevice = nil
+    }
+
+    private func stopTimers() {
+        fastTimer?.invalidate()
+        fastTimer = nil
+        slowTimer?.invalidate()
+        slowTimer = nil
+    }
+
+    private func loadDisplayServices() {
+        let path = "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices"
+        guard let handle = dlopen(path, RTLD_LAZY),
+              let sym = dlsym(handle, "DisplayServicesGetBrightness") else {
+            return
+        }
+        brightnessFn = unsafeBitCast(sym, to: BrightnessFn.self)
+    }
+
+    private func setupLidAngleHID() {
+        let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        let match: [String: Any] = [
+            kIOHIDDeviceUsagePageKey as String: 0x0020,
+            kIOHIDDeviceUsageKey as String: 0x008A
+        ]
+        IOHIDManagerSetDeviceMatching(mgr, match as CFDictionary)
+        let openRet = IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
+        guard openRet == kIOReturnSuccess else {
+            return
+        }
+        hidManager = mgr
+        if let set = IOHIDManagerCopyDevices(mgr) as? Set<IOHIDDevice> {
+            for dev in set {
+                var probe: [UInt8] = [1, 0, 0]
+                var len: CFIndex = probe.count
+                if IOHIDDeviceGetReport(dev, kIOHIDReportTypeFeature, 1, &probe, &len) == kIOReturnSuccess, len >= 3 {
+                    lidDevice = dev
+                    break
+                }
+            }
+        }
+    }
+
+    private func readLidAngleOnce() -> Double? {
+        guard let dev = lidDevice else { return nil }
+        var buf: [UInt8] = [1, 0, 0]
+        var len: CFIndex = buf.count
+        let kr = IOHIDDeviceGetReport(dev, kIOHIDReportTypeFeature, 1, &buf, &len)
+        guard kr == kIOReturnSuccess, len >= 3 else { return nil }
+        let raw = Int(UInt16(buf[1]) | (UInt16(buf[2]) << 8))
+        guard raw >= 0 && raw <= 185 else { return nil }
+        return Double(raw)
+    }
+
+    private func sampleLidAngle() {
+        guard enabled, let angle = readLidAngleOnce() else { return }
+        let now = CACurrentMediaTime()
+        let prev = lastLidAngle
+        lastLidAngle = angle
+
+        let changed = (snapshot.lidAngle == nil) || abs((snapshot.lidAngle ?? 0) - angle) >= 1.0
+        snapshot.lidAngle = angle
+
+        lidHistory.append((now, angle))
+        lidHistory.removeAll { now - $0.t > 1.4 }
+
+        if let prevVal = prev, let oldest = lidHistory.first {
+            let delta = angle - oldest.angle
+            // Gently lowering lid below 74° -> peeking & clinging reaction
+            if angle <= 74 && (prevVal > 74 || delta <= -16) && now - lastLidCloseEventAt > 25 {
+                lastLidCloseEventAt = now
+                onEvent?("sensor_lid_closing", ["angle": Int(round(angle))])
+            }
+            // Rapidly flipping lid open -> startled welcome reaction
+            if delta >= 18 && angle >= 85 && now - lastLidOpenEventAt > 18 {
+                lastLidOpenEventAt = now
+                onEvent?("sensor_lid_opened", ["angle": Int(round(angle))])
+            }
+        }
+
+        if changed {
+            onSnapshot?(snapshot)
+        }
+    }
+
+    private func readDisplayBrightness() -> Double? {
+        guard let fn = brightnessFn else { return nil }
+        // Prefer built-in display if present, otherwise main display
+        var displayCount: UInt32 = 0
+        var displays = [CGDirectDisplayID](repeating: 0, count: 8)
+        if CGGetOnlineDisplayList(8, &displays, &displayCount) == .success {
+            for i in 0..<Int(displayCount) {
+                let d = displays[i]
+                if CGDisplayIsBuiltin(d) != 0 {
+                    var b: Float = 0
+                    if fn(d, &b) == 0 && b.isFinite && b >= 0 && b <= 1.0 {
+                        return Double(b)
+                    }
+                }
+            }
+        }
+        var b: Float = 0
+        if fn(CGMainDisplayID(), &b) == 0 && b.isFinite && b >= 0 && b <= 1.0 {
+            return Double(b)
+        }
+        return nil
+    }
+
+    private func readBatteryTempC() -> Double? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        guard let cfVal = IORegistryEntryCreateCFProperty(service, "Temperature" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue(),
+              let raw = cfVal as? NSNumber else {
+            return nil
+        }
+        let v = raw.doubleValue
+        let c: Double
+        if v > 2000 && v < 4000 {
+            // AppleSmartBattery standard unit is 0.1 Kelvin (3000 = 26.85°C)
+            c = (v / 10.0) - 273.15
+        } else if v >= 20000 {
+            c = (v / 100.0) - 273.15
+        } else {
+            c = v / 100.0
+        }
+        guard c > 5 && c < 85 else { return nil }
+        return round(c * 10) / 10
+    }
+
+    private func thermalStateString(_ st: ProcessInfo.ThermalState) -> String {
+        switch st {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "nominal"
+        }
+    }
+
+    private func sampleSlowSensors() {
+        guard enabled else { return }
+        let now = CACurrentMediaTime()
+        var dirty = false
+
+        // 1. Display Brightness
+        if let br = readDisplayBrightness() {
+            let rounded = round(br * 100) / 100
+            if snapshot.brightness == nil || abs((snapshot.brightness ?? 0) - rounded) >= 0.02 {
+                snapshot.brightness = rounded
+                dirty = true
+            }
+            brightnessHistory.append((now, rounded))
+            brightnessHistory.removeAll { now - $0.t > 4.5 }
+
+            let isDim = rounded <= 0.22
+            if isDim != snapshot.isDimAmbient {
+                snapshot.isDimAmbient = isDim
+                dirty = true
+            }
+            if isDim && !lastDimState && (brightnessHistory.first?.val ?? 0) >= 0.38 && now - lastDimEventAt > 180 {
+                lastDimEventAt = now
+                onEvent?("sensor_dim_ambient", ["brightnessPct": Int(round(rounded * 100))])
+            }
+            lastDimState = isDim
+
+            if let oldest = brightnessHistory.first,
+               rounded >= 0.88 && (rounded - oldest.val) >= 0.28 && now - lastBrightFlashAt > 120 {
+                lastBrightFlashAt = now
+                onEvent?("sensor_bright_flash", ["brightnessPct": Int(round(rounded * 100))])
+            }
+        }
+
+        // 2. Thermal State & Battery Temp
+        let th = thermalStateString(ProcessInfo.processInfo.thermalState)
+        if th != snapshot.thermalState {
+            snapshot.thermalState = th
+            dirty = true
+        }
+        let tempC = readBatteryTempC()
+        if tempC != snapshot.batteryTempC {
+            snapshot.batteryTempC = tempC
+            dirty = true
+        }
+
+        let isHot = (th == "serious" || th == "critical") || ((tempC ?? 0) >= 40.5)
+        if isHot != snapshot.isOverheating {
+            snapshot.isOverheating = isHot
+            dirty = true
+        }
+        if isHot && !lastThermalHot && now - lastHotEventAt > 300 {
+            lastHotEventAt = now
+            var payload: [String: Any] = ["thermalState": th]
+            if let tc = tempC { payload["tempC"] = tc }
+            onEvent?("sensor_overheat", payload)
+        } else if !isHot && lastThermalHot && th == "nominal" && (tempC == nil || tempC! <= 36.5) && now - lastCoolEventAt > 180 {
+            lastCoolEventAt = now
+            var payload: [String: Any] = ["thermalState": th]
+            if let tc = tempC { payload["tempC"] = tc }
+            onEvent?("sensor_cooled", payload)
+        }
+        lastThermalHot = isHot
+
+        if dirty {
+            onSnapshot?(snapshot)
+        }
+    }
+}
 
 @available(macOS 14.2, *)
 final class SystemAudioMeter {
@@ -12,33 +301,113 @@ final class SystemAudioMeter {
     private var aggregateID: AudioObjectID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID? = nil
     private var isRunning = false
-    private let onReading: (Double, Double, Double, Double, Double, Double) -> Void
+    // (level, smoothBass, beatPulse, beatPhase, bpm, confidence, b0, b1, b2)
+    private let onReading: (Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Void
     private let onStatus: (String) -> Void
     private var reportedLive = false
 
-    // Lightweight DSP state (runs on CoreAudio IO thread)
-    private var lpBass: Float = 0
-    private var lpMid: Float = 0
+    // Pre-allocated Accelerate vDSP 512-pt Real FFT & BTrack-style Comb-Filter Beat Tracker (zero heap alloc on IO thread!)
+    private let fftSize = 512
+    private let halfN = 256
+    private let log2n: vDSP_Length = 9
+    private var fftSetup: FFTSetup?
+    private var sampleRate: Double = 48000.0
+    private var hannWindow: [Float]
+    private var sampleAcc: [Float]
+    private var sampleAccCount: Int = 0
+    private var windowed: [Float]
+    private var realBuf: [Float]
+    private var imagBuf: [Float]
+    private var magBuf: [Float]
+    private var prevLogMag: [Float]
+
+    // 4.5-second Onset Detection Function (ODF) ring buffer (~93.75 Hz @ 48kHz / 512 hop)
+    private let odfLen = 420
+    private var odfRing: [Float]
+    private var odfIdx: Int = 0
+    private var odfFilled: Int = 0
+    private var odfSinceTempo: Int = 0
+    private var odfScratch: [Float]
+
+    // Real-time tempo, predictive beat phase & Wallpaper-Engine low-pass envelopes
     private var peakEnv: Float = 0.06
-    private var avgBass: Float = 0.12
     private var smoothLevel: Float = 0
     private var smoothBass: Float = 0
     private var smoothMid: Float = 0
     private var smoothHigh: Float = 0
+    private var odfMean: Float = 0.06
+    private var odfVar: Float = 0.01
+    private var prevOdf: Float = 0
+    private var prevPrevOdf: Float = 0
+
+    private var beatPeriodSec: Double = 0.50 // 120 BPM default until autocorrelation locks
+    private var beatConfidence: Double = 0.0
+    private var beatPhase: Double = 0.0
+    private var pendingBeat: Float = 0
+    private var lastOnsetTime: TimeInterval = 0
     private var lastEmitTime: TimeInterval = 0
-    private var lastBeatTime: TimeInterval = 0
+    private var silenceFrames: Int = 0
 
     init(
-        onReading: @escaping (Double, Double, Double, Double, Double, Double) -> Void,
+        onReading: @escaping (Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Void,
         onStatus: @escaping (String) -> Void = { _ in }
     ) {
         self.onReading = onReading
         self.onStatus = onStatus
+        self.fftSetup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2))
+        self.hannWindow = [Float](repeating: 0, count: fftSize)
+        vDSP_hann_window(&self.hannWindow, vDSP_Length(fftSize), Int32(vDSP_HANN_NORM))
+        self.sampleAcc = [Float](repeating: 0, count: fftSize)
+        self.windowed = [Float](repeating: 0, count: fftSize)
+        self.realBuf = [Float](repeating: 0, count: halfN)
+        self.imagBuf = [Float](repeating: 0, count: halfN)
+        self.magBuf = [Float](repeating: 0, count: halfN)
+        self.prevLogMag = [Float](repeating: 0, count: halfN)
+        self.odfRing = [Float](repeating: 0, count: odfLen)
+        self.odfScratch = [Float](repeating: 0, count: odfLen)
+    }
+
+    private func resetDspState() {
+        sampleAccCount = 0
+        odfIdx = 0
+        odfFilled = 0
+        odfSinceTempo = 0
+        peakEnv = 0.06
+        smoothLevel = 0
+        smoothBass = 0
+        smoothMid = 0
+        smoothHigh = 0
+        odfMean = 0.06
+        odfVar = 0.01
+        prevOdf = 0
+        prevPrevOdf = 0
+        beatPeriodSec = 0.50
+        beatConfidence = 0.0
+        beatPhase = 0.0
+        pendingBeat = 0
+        silenceFrames = 0
+        for i in 0..<halfN { prevLogMag[i] = 0 }
+        for i in 0..<odfLen { odfRing[i] = 0 }
+    }
+
+    private func queryDeviceSampleRate(_ deviceID: AudioObjectID) -> Double {
+        var addr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyNominalSampleRate,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var sr: Float64 = 48000.0
+        var size = UInt32(MemoryLayout<Float64>.size)
+        if AudioObjectGetPropertyData(deviceID, &addr, 0, nil, &size, &sr) == noErr, sr >= 16000, sr <= 192000 {
+            return sr
+        }
+        return 48000.0
     }
 
     func start() {
         guard !isRunning else { return }
         reportedLive = false
+        resetDspState()
 
         let tapDesc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         tapDesc.name = "FanSouleMusicMeterTap"
@@ -74,6 +443,7 @@ final class SystemAudioMeter {
             return
         }
         aggregateID = createdAgg
+        sampleRate = queryDeviceSampleRate(aggregateID)
 
         var createdProc: AudioDeviceIOProcID? = nil
         let procErr = AudioDeviceCreateIOProcIDWithBlock(&createdProc, aggregateID, nil) { [weak self] _, inInputData, _, _, _ in
@@ -112,17 +482,243 @@ final class SystemAudioMeter {
         }
     }
 
+    // BTrack-style Autocorrelation + Harmonic Comb-Filter Tempo Estimator over the 4.5s ODF ring buffer
+    private func estimateTempoFromOdf() {
+        let n = min(odfFilled, odfLen)
+        guard n >= 160 else { return }
+
+        // Copy chronological ODF into scratch & subtract mean (positive-clamped emphasis on rhythmic peaks)
+        var mean: Float = 0
+        let start = (odfIdx - n + odfLen) % odfLen
+        for i in 0..<n {
+            let v = odfRing[(start + i) % odfLen]
+            odfScratch[i] = v
+            mean += v
+        }
+        mean /= Float(n)
+        var energy: Float = 0
+        for i in 0..<n {
+            let centered = odfScratch[i] - mean
+            odfScratch[i] = centered
+            energy += centered * centered
+        }
+        guard energy > 1e-4 else {
+            beatConfidence *= 0.85
+            return
+        }
+
+        let odfRate = sampleRate / Double(fftSize) // ~93.75 Hz @ 48kHz
+        let minLag = max(18, Int((odfRate * 60.0 / 168.0).rounded())) // 168 BPM
+        let maxLag = min(n / 2 - 2, Int((odfRate * 60.0 / 72.0).rounded())) // 72 BPM
+        guard maxLag > minLag else { return }
+
+        func normAutoCorr(_ lag: Int) -> Float {
+            guard lag > 0, lag < n - 8 else { return 0 }
+            var acc: Float = 0
+            let limit = n - lag
+            for i in 0..<limit {
+                acc += odfScratch[i] * odfScratch[i + lag]
+            }
+            return acc / energy
+        }
+
+        var bestLag = minLag
+        var bestScore: Float = -1
+        var bestRawCorr: Float = 0
+
+        for lag in minLag...maxLag {
+            let r1 = normAutoCorr(lag)
+            let r2 = (lag * 2 < n - 8) ? normAutoCorr(lag * 2) : 0
+            let r3 = (lag * 3 < n - 8) ? normAutoCorr(lag * 3) : 0
+            let comb = r1 + 0.50 * r2 + 0.25 * r3
+
+            // Gentle musical tempo prior centered around 118 BPM (avoids half/double-time jumps)
+            let bpm = (odfRate * 60.0) / Double(lag)
+            let z = (bpm - 118.0) / 40.0
+            let prior = Float(0.78 + 0.22 * exp(-0.5 * z * z))
+            let score = comb * prior
+
+            if score > bestScore {
+                bestScore = score
+                bestLag = lag
+                bestRawCorr = max(0, r1)
+            }
+        }
+
+        // Parabolic interpolation around bestLag for sub-frame BPM precision!
+        var refinedLag = Double(bestLag)
+        if bestLag > minLag && bestLag < maxLag {
+            let yL = Double(normAutoCorr(bestLag - 1))
+            let yC = Double(normAutoCorr(bestLag))
+            let yR = Double(normAutoCorr(bestLag + 1))
+            let denom = (yL - 2.0 * yC + yR)
+            if abs(denom) > 1e-6 {
+                let delta = max(-0.5, min(0.5, 0.5 * (yL - yR) / denom))
+                refinedLag += delta
+            }
+        }
+
+        let candPeriod = refinedLag / odfRate
+        let conf = min(1.0, max(0.0, Double(bestRawCorr) * 2.4))
+        beatConfidence = beatConfidence * 0.65 + conf * 0.35
+
+        if conf >= 0.18 && candPeriod >= 0.34 && candPeriod <= 0.86 {
+            // Smoothly converge beatPeriodSec (resist sudden octave jumps unless sustained)
+            let ratio = candPeriod / beatPeriodSec
+            let alpha = (ratio > 0.85 && ratio < 1.18) ? 0.30 : (conf > 0.38 ? 0.16 : 0.06)
+            beatPeriodSec = beatPeriodSec * (1.0 - alpha) + candPeriod * alpha
+        }
+    }
+
+    private func processFftHop() {
+        guard let setup = fftSetup else { return }
+
+        // RMS energy of this 512-sample frame
+        var rms: Float = 0
+        vDSP_rmsqv(sampleAcc, 1, &rms, vDSP_Length(fftSize))
+
+        if rms >= 0.0018 && !reportedLive {
+            reportedLive = true
+            DispatchQueue.main.async { self.onStatus("live") }
+        }
+
+        let isSilent = rms < 0.0018
+        if isSilent {
+            silenceFrames += 1
+            if silenceFrames > 45 {
+                beatConfidence *= 0.90
+            }
+        } else {
+            silenceFrames = 0
+        }
+
+        // Apply Hann window -> Split-complex Real FFT via Accelerate vDSP
+        vDSP_vmul(sampleAcc, 1, hannWindow, 1, &windowed, 1, vDSP_Length(fftSize))
+        realBuf.withUnsafeMutableBufferPointer { rPtr in
+            imagBuf.withUnsafeMutableBufferPointer { iPtr in
+                var split = DSPSplitComplex(realp: rPtr.baseAddress!, imagp: iPtr.baseAddress!)
+                windowed.withUnsafeBufferPointer { wPtr in
+                    wPtr.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: halfN) { cPtr in
+                        vDSP_ctoz(cPtr, 2, &split, 1, vDSP_Length(halfN))
+                    }
+                }
+                vDSP_fft_zrip(setup, &split, 1, log2n, FFTDirection(FFT_FORWARD))
+                vDSP_zvabs(&split, 1, &magBuf, 1, vDSP_Length(halfN))
+            }
+        }
+
+        var invScale: Float = 1.0 / Float(fftSize)
+        vDSP_vsmul(magBuf, 1, &invScale, &magBuf, 1, vDSP_Length(halfN))
+
+        // Adaptive peak envelope (fast rise, gentle 4s decay)
+        if rms > peakEnv {
+            peakEnv = peakEnv * 0.72 + rms * 0.28
+        } else {
+            peakEnv = max(0.024, peakEnv * 0.9965)
+        }
+        let normGain = 1.0 / max(0.024, peakEnv * 0.92)
+
+        // True FFT frequency bands (~93.75Hz per bin @ 48kHz):
+        // Sub-bass/kick: bins 1..3 (60-280Hz), Mid: bins 4..24 (375-2.2kHz), High: bins 25..96 (2.3-9kHz)
+        var bassSum: Float = 0
+        for k in 1...3 { bassSum += magBuf[k] }
+        var midSum: Float = 0
+        for k in 4...24 { midSum += magBuf[k] }
+        var highSum: Float = 0
+        for k in 25...96 { highSum += magBuf[k] }
+
+        let rawLevel: Float = isSilent ? 0 : min(1.0, rms * normGain)
+        let rawBass: Float = isSilent ? 0 : min(1.0, (bassSum / 3.0) * normGain * 3.8)
+        let rawMid: Float = isSilent ? 0 : min(1.0, (midSum / 21.0) * normGain * 6.5)
+        let rawHigh: Float = isSilent ? 0 : min(1.0, (highSum / 72.0) * normGain * 12.0)
+
+        // Wallpaper-Engine-style smooth low-pass envelopes (fast enough to breathe, zero jitter!)
+        smoothLevel = smoothLevel * 0.70 + rawLevel * 0.30
+        smoothBass = smoothBass * 0.62 + rawBass * 0.38
+        smoothMid = smoothMid * 0.72 + rawMid * 0.28
+        smoothHigh = smoothHigh * 0.75 + rawHigh * 0.25
+
+        // Log-compressed weighted low/mid Spectral Flux ODF (volume-invariant!)
+        var odf: Float = 0
+        if !isSilent {
+            for k in 1...40 {
+                let logM = log1pf(magBuf[k] * normGain * 14.0)
+                let diff = max(0, logM - prevLogMag[k])
+                prevLogMag[k] = logM
+                let w: Float = (k <= 4) ? 2.2 : (k <= 12 ? 1.1 : 0.35)
+                odf += diff * w
+            }
+            odf /= 28.0
+        } else {
+            for k in 1...40 { prevLogMag[k] *= 0.85 }
+        }
+
+        // Record ODF into 4.5s ring buffer
+        odfRing[odfIdx] = odf
+        odfIdx = (odfIdx + 1) % odfLen
+        if odfFilled < odfLen { odfFilled += 1 }
+        odfSinceTempo += 1
+        if odfSinceTempo >= 36 && !isSilent {
+            odfSinceTempo = 0
+            estimateTempoFromOdf()
+        }
+
+        // Advance continuous predictive beat clock
+        let hopSec = Double(fftSize) / sampleRate
+        let prevPhase = beatPhase
+        beatPhase += hopSec / max(0.32, min(0.90, beatPeriodSec))
+        let wrappedDownbeat = beatPhase >= 1.0
+        if wrappedDownbeat {
+            beatPhase -= floor(beatPhase)
+            if !isSilent && beatConfidence >= 0.16 {
+                pendingBeat = max(pendingBeat, Float(min(0.95, 0.35 + beatConfidence * 0.55)))
+            }
+        }
+
+        // Adaptive peak picking on ODF -> gently phase-lock the predictive grid onto real drum hits!
+        let odfDelta = odf - odfMean
+        odfMean = odfMean * 0.94 + odf * 0.06
+        odfVar = odfVar * 0.94 + (odfDelta * odfDelta) * 0.06
+        let odfStd = sqrtf(max(1e-5, odfVar))
+
+        let now = CACurrentMediaTime()
+        let isLocalPeak = prevOdf > prevPrevOdf && prevOdf >= odf
+        let thresh = max(0.14, odfMean + 1.45 * odfStd)
+        if !isSilent && isLocalPeak && prevOdf > thresh && (now - lastOnsetTime) > 0.25 {
+            lastOnsetTime = now
+            // Gently pull predictive beatPhase toward 0 (critically damped — ZERO twitching!)
+            let err = beatPhase > 0.5 ? (1.0 - beatPhase) : -beatPhase
+            let pullGain = beatConfidence > 0.35 ? 0.18 : 0.28
+            beatPhase = (beatPhase + err * pullGain + 1.0).truncatingRemainder(dividingBy: 1.0)
+            let strength = min(1.0, (prevOdf - odfMean) / max(0.08, odfStd * 2.4))
+            if strength >= 0.28 && (beatPhase < 0.22 || beatPhase > 0.78 || beatConfidence < 0.22) {
+                pendingBeat = max(pendingBeat, strength)
+            }
+        }
+        prevPrevOdf = prevOdf
+        prevOdf = odf
+
+        // Emit smoothly at ~45Hz (or immediately on predicted downbeat!)
+        if wrappedDownbeat || (now - lastEmitTime >= 0.022) {
+            lastEmitTime = now
+            let l = Double(smoothLevel)
+            let b = Double(smoothBass)
+            let bt = Double(pendingBeat)
+            pendingBeat = 0
+            let ph = beatPhase
+            let bpm = 60.0 / max(0.32, min(0.90, beatPeriodSec))
+            let conf = beatConfidence
+            let b0 = Double(smoothBass)
+            let b1 = Double(smoothMid)
+            let b2 = Double(smoothHigh)
+            DispatchQueue.main.async { [weak self] in
+                self?.onReading(l, b, bt, ph, bpm, conf, b0, b1, b2)
+            }
+        }
+    }
+
     private func processInput(_ inInputData: UnsafePointer<AudioBufferList>) {
         let abl = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInputData))
-        var sumSq: Float = 0
-        var bassSq: Float = 0
-        var midSq: Float = 0
-        var highSq: Float = 0
-        var sampleCount: Int = 0
-
-        let aBass: Float = 0.024  // ~180Hz low-pass at 48kHz
-        let aMid: Float = 0.16    // ~1.3kHz low-pass at 48kHz
-
         for buf in abl {
             guard let raw = buf.mData, buf.mDataByteSize > 0 else { continue }
             let count = Int(buf.mDataByteSize) / MemoryLayout<Float>.size
@@ -135,79 +731,23 @@ final class SystemAudioMeter {
                 if strideStep == 2 && i + 1 < count {
                     s = (s + ptr[i + 1]) * 0.5
                 }
-                lpBass += aBass * (s - lpBass)
-                lpMid += aMid * (s - lpMid)
-                let mid = lpMid - lpBass
-                let high = s - lpMid
-
-                sumSq += s * s
-                bassSq += lpBass * lpBass
-                midSq += mid * mid
-                highSq += high * high
-                sampleCount += 1
+                sampleAcc[sampleAccCount] = s
+                sampleAccCount += 1
+                if sampleAccCount >= fftSize {
+                    sampleAccCount = 0
+                    processFftHop()
+                }
                 i += strideStep
-            }
-        }
-
-        guard sampleCount > 0 else { return }
-        let inv = 1.0 / Float(sampleCount)
-        let rms = sqrtf(sumSq * inv)
-        let bassRms = sqrtf(bassSq * inv)
-        let midRms = sqrtf(midSq * inv)
-        let highRms = sqrtf(highSq * inv)
-
-        // Adaptive peak envelope (fast rise, gentle 4s decay) so quiet & loud songs both show full dynamic range!
-        if rms > peakEnv {
-            peakEnv = peakEnv * 0.72 + rms * 0.28
-        } else {
-            peakEnv = max(0.025, peakEnv * 0.9965)
-        }
-
-        let normGain = 1.0 / max(0.025, peakEnv * 0.92)
-        let rawLevel = min(1.0, rms * normGain)
-        let rawBass = min(1.0, bassRms * normGain * 1.45)
-        let rawMid = min(1.0, midRms * normGain * 1.55)
-        let rawHigh = min(1.0, highRms * normGain * 1.85)
-
-        if rms >= 0.0018 && !reportedLive {
-            reportedLive = true
-            DispatchQueue.main.async { self.onStatus("live") }
-        }
-        // Silence gate
-        let gatedLevel: Float = rms < 0.0018 ? 0 : rawLevel
-        let gatedBass: Float = rms < 0.0018 ? 0 : rawBass
-        let gatedMid: Float = rms < 0.0018 ? 0 : rawMid
-        let gatedHigh: Float = rms < 0.0018 ? 0 : rawHigh
-
-        smoothLevel = smoothLevel * 0.55 + gatedLevel * 0.45
-        smoothBass = smoothBass * 0.45 + gatedBass * 0.55
-        smoothMid = smoothMid * 0.55 + gatedMid * 0.45
-        smoothHigh = smoothHigh * 0.55 + gatedHigh * 0.45
-        avgBass = avgBass * 0.93 + gatedBass * 0.07
-
-        let now = CACurrentMediaTime()
-        var beat: Float = 0
-        if gatedBass > 0.26 && gatedBass > avgBass * 1.32 && (now - lastBeatTime) > 0.19 {
-            beat = min(1.0, (gatedBass - avgBass * 0.9) * 1.8)
-            lastBeatTime = now
-        }
-
-        if now - lastEmitTime >= 0.04 {
-            lastEmitTime = now
-            let l = Double(smoothLevel)
-            let b = Double(smoothBass)
-            let bt = Double(beat)
-            let b0 = Double(smoothBass)
-            let b1 = Double(smoothMid)
-            let b2 = Double(smoothHigh)
-            DispatchQueue.main.async { [weak self] in
-                self?.onReading(l, b, bt, b0, b1, b2)
             }
         }
     }
 
     deinit {
         stop()
+        if let setup = fftSetup {
+            vDSP_destroy_fftsetup(setup)
+            fftSetup = nil
+        }
     }
 }
 
@@ -251,6 +791,13 @@ enum AnchorMode: String {
     case free = "free"
 }
 
+enum WindowEdge: String {
+    case auto = "auto"
+    case top = "top"
+    case bottom = "bottom"
+    case right = "right"
+}
+
 enum FullscreenPolicy: String {
     case bottomPeek = "bottom_peek"
     case sidePeek = "side_peek"
@@ -275,6 +822,11 @@ class PetPanel: NSPanel {
     var allowKeyInput = false
     override var canBecomeKey: Bool { return allowKeyInput }
     override var canBecomeMain: Bool { return false }
+    // Critical for multi-monitor setups (especially vertically stacked or mismatched-height displays):
+    // prevent AppKit from silently clamping setFrame() back onto the previous monitor or primary menu bar!
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        return frameRect
+    }
 }
 
 class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
@@ -295,6 +847,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
     var daemonURL = URL(string: "http://127.0.0.1:19527")!
     var anchorMode: AnchorMode = .focused
+    var windowEdge: WindowEdge = .auto
+    var windowRightYRatio: CGFloat = 0.42
     var fullscreenPolicy: FullscreenPolicy = .bottomPeek
     var scaleFactor: CGFloat = 1.0
     var hideFromScreenShare: Bool = true
@@ -327,6 +881,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var tempFreeOrigin: NSPoint? = nil
     var tempFreeSetAt: TimeInterval = 0
     var tempFreeWindowId: Int = 0
+    var pinnedScreenID: CGDirectDisplayID? = nil
+    var barScreenID: CGDirectDisplayID? = nil
 
     var hitRects: [HitRect] = []
     var lastEffectiveMode: String = "focused_bar"
@@ -358,9 +914,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var audioStopTimer: Timer? = nil
     var audioMeterStatus: String = "idle"
     var managedDaemonProcess: Process? = nil
+    var sensorHub: PhysicalSensorHub? = nil
+    var physicalSensorsEnabled: Bool = true
+    var pressureMonitor: Any? = nil
+    var lastForceSquishAt: TimeInterval = 0
+    var lastPressureStage: Int = 0
 
     // Menu references for checkmark state
     var modeItems: [AnchorMode: NSMenuItem] = [:]
+    var windowEdgeItems: [WindowEdge: NSMenuItem] = [:]
     var fullscreenItems: [FullscreenPolicy: NSMenuItem] = [:]
     var scaleItems: [CGFloat: NSMenuItem] = [:]
     var toggleHideItem: NSMenuItem?
@@ -388,8 +950,68 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         observeWorkspaceNotifications()
         registerGlobalBossKey()
         observeAudioOutputDevice()
+        setupPhysicalSensors()
         loadWebView()
         startTrackingTimers()
+    }
+
+    func setupPhysicalSensors() {
+        let hub = PhysicalSensorHub()
+        hub.onSnapshot = { [weak self] snap in
+            self?.pushSensorSnapshot(snap)
+        }
+        hub.onEvent = { [weak self] evType, extra in
+            guard let self = self, self.physicalSensorsEnabled else { return }
+            var payload: [String: Any] = ["type": evType, "source": "sensor"]
+            for (k, v) in extra { payload[k] = v }
+            self.postDaemon(path: "event", payload: payload)
+        }
+        sensorHub = hub
+        hub.setEnabled(physicalSensorsEnabled)
+
+        // Force Touch trackpad pressure monitor (zero extra permissions; triggers live squish + deep-press pancake!)
+        pressureMonitor = NSEvent.addLocalMonitorForEvents(matching: [.pressure, .leftMouseUp]) { [weak self] event in
+            guard let self = self, self.physicalSensorsEnabled, !self.isBarMode, !self.isDragging else {
+                return event
+            }
+            if event.type == .leftMouseUp {
+                if self.lastPressureStage > 0 {
+                    self.lastPressureStage = 0
+                    self.webView?.evaluateJavaScript("window.__fanForcePressure && window.__fanForcePressure(0, 0);", completionHandler: nil)
+                }
+                return event
+            }
+            guard event.window == self.panel else { return event }
+            let pressure = Double(max(0, min(1, event.pressure)))
+            let stage = Int(event.stage)
+            let js = String(format: "window.__fanForcePressure && window.__fanForcePressure(%.3f, %d);", pressure, stage)
+            self.webView?.evaluateJavaScript(js, completionHandler: nil)
+            if stage >= 2 && self.lastPressureStage < 2 {
+                let now = CACurrentMediaTime()
+                if now - self.lastForceSquishAt > 2.4 {
+                    self.lastForceSquishAt = now
+                    self.postDaemon(path: "event", payload: [
+                        "type": "sensor_force_squish",
+                        "source": "sensor",
+                        "pressure": round(pressure * 100) / 100
+                    ])
+                }
+            }
+            self.lastPressureStage = stage
+            return event
+        }
+    }
+
+    func pushSensorSnapshot(_ snap: PhysicalSensorSnapshot) {
+        let lidStr = snap.lidAngle != nil ? String(format: "%.1f", snap.lidAngle!) : "null"
+        let brStr = snap.brightness != nil ? String(format: "%.2f", snap.brightness!) : "null"
+        let tempStr = snap.batteryTempC != nil ? String(format: "%.1f", snap.batteryTempC!) : "null"
+        let dimStr = snap.isDimAmbient ? "true" : "false"
+        let hotStr = snap.isOverheating ? "true" : "false"
+        let enStr = physicalSensorsEnabled ? "true" : "false"
+        let json = "{ enabled: \(enStr), lidAngle: \(lidStr), brightness: \(brStr), thermalState: '\(snap.thermalState)', batteryTempC: \(tempStr), isDimAmbient: \(dimStr), isOverheating: \(hotStr) }"
+        webView?.evaluateJavaScript("window.__fanSensorUpdate && window.__fanSensorUpdate(\(json));", completionHandler: nil)
+        settingsWebView?.evaluateJavaScript("window.__fanSensorTelemetry && window.__fanSensorTelemetry(\(json));", completionHandler: nil)
     }
 
     func isDaemonReachable(timeoutSec: Double = 0.25) -> Bool {
@@ -464,6 +1086,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
     func applicationWillTerminate(_ notification: Notification) {
         audioMeter?.stop()
+        sensorHub?.stop()
+        if let mon = pressureMonitor {
+            NSEvent.removeMonitor(mon)
+            pressureMonitor = nil
+        }
         stopManagedDaemon()
     }
 
@@ -887,6 +1514,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             modeItems[mode] = item
         }
 
+        // In-window position submenu (top / bottom / right wall + horizontal quick snap)
+        let edgeMenuItem = NSMenuItem(title: "📐 窗口内位置", action: nil, keyEquivalent: "")
+        edgeMenuItem.submenu = buildWindowEdgeSubmenu(trackItems: true)
+        menu.addItem(edgeMenuItem)
+
         // Fullscreen policy submenu
         let fsSubmenu = NSMenu()
         let fsConfigs: [(FullscreenPolicy, String)] = [
@@ -1046,6 +1678,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         reloadTimer?.invalidate()
         reloadTimer = nil
         pushHostState()
+        if let snap = sensorHub?.snapshot {
+            pushSensorSnapshot(snap)
+        }
     }
 
     func scheduleReload() {
@@ -1086,7 +1721,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             if let active = body["active"] as? Bool {
                 if self.isBarMode != active {
                     self.isBarMode = active
-                    if !active {
+                    if active {
+                        let curScr = self.screenForAppKitPoint(NSEvent.mouseLocation)
+                        self.barScreenID = self.displayID(of: curScr)
+                    } else {
+                        self.barScreenID = nil
                         self.panel.allowKeyInput = false
                     }
                     self.updatePanelLevel()
@@ -1169,6 +1808,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                     for (m, item) in self.modeItems { item.state = (m == mode) ? .on : .off }
                     needsMove = true
                 }
+                if let rawEdge = s["windowEdge"] as? String, let edge = WindowEdge(rawValue: rawEdge), edge != self.windowEdge {
+                    self.windowEdge = edge
+                    for (e, item) in self.windowEdgeItems { item.state = (e == edge) ? .on : .off }
+                    needsMove = true
+                }
+                if let ry = s["windowRightYRatio"] as? Double {
+                    let nextRy = CGFloat(min(0.88, max(0.05, ry)))
+                    if abs(nextRy - self.windowRightYRatio) > 0.01 {
+                        self.windowRightYRatio = nextRy
+                        needsMove = true
+                    }
+                }
                 if let rawFs = s["fullscreenPolicy"] as? String, let policy = FullscreenPolicy(rawValue: rawFs), policy != self.fullscreenPolicy {
                     self.fullscreenPolicy = policy
                     for (p, item) in self.fullscreenItems { item.state = (p == policy) ? .on : .off }
@@ -1186,6 +1837,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                 if let stealth = s["hideFromScreenShare"] as? Bool, stealth != self.hideFromScreenShare {
                     self.hideFromScreenShare = stealth
                     self.applyScreenShareStealth()
+                }
+                if let physOn = s["physicalSensorsEnabled"] as? Bool, physOn != self.physicalSensorsEnabled {
+                    self.physicalSensorsEnabled = physOn
+                    self.sensorHub?.setEnabled(physOn)
+                    if let snap = self.sensorHub?.snapshot {
+                        self.pushSensorSnapshot(snap)
+                    }
                 }
                 if let hk = s["bossHotkey"] as? String, hk != self.bossHotkeySpec {
                     self.applyBossHotkey(hk)
@@ -1338,7 +1996,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         }
     }
 
-    func findSnapWindowEdge(petCenterX: CGFloat, petBottomY: CGFloat, mouse: NSPoint, primaryH: CGFloat) -> (owner: String, rect: CGRect, isTop: Bool)? {
+    func findSnapWindowEdge(petCenterX: CGFloat, petBottomY: CGFloat, mouse: NSPoint, primaryH: CGFloat) -> (owner: String, rect: CGRect, edge: WindowEdge)? {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return nil
         }
@@ -1361,13 +2019,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             let winTopAppKit = primaryH - r.origin.y
             let winBottomAppKit = primaryH - (r.origin.y + r.height)
             let withinX = (petCenterX >= r.minX - 48 && petCenterX <= r.maxX + 48) || (mouse.x >= r.minX - 32 && mouse.x <= r.maxX + 32)
-            guard withinX else { continue }
+            let withinY = (mouse.y >= winBottomAppKit - 24 && mouse.y <= winTopAppKit + 24)
 
-            if abs(petBottomY - winTopAppKit) <= snapTol || abs(mouse.y - winTopAppKit) <= snapTol {
-                return (owner, r, true)
+            if withinX {
+                if abs(petBottomY - winTopAppKit) <= snapTol || abs(mouse.y - winTopAppKit) <= snapTol {
+                    return (owner, r, .top)
+                }
+                if abs(petBottomY - winBottomAppKit) <= snapTol || abs(mouse.y - winBottomAppKit) <= snapTol {
+                    return (owner, r, .bottom)
+                }
             }
-            if abs(petBottomY - winBottomAppKit) <= snapTol || abs(mouse.y - winBottomAppKit) <= snapTol {
-                return (owner, r, false)
+            // Right inner edge of the window (vertical sideways wall-peek inside the window!)
+            if withinY && (abs(mouse.x - r.maxX) <= 78 || abs(petCenterX - r.maxX) <= 78) {
+                return (owner, r, .right)
             }
         }
         return nil
@@ -1405,10 +2069,26 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             bottomXRatio = min(max((clampedX - bounds.minX) / span, 0.0), 1.0)
             panel.setFrameOrigin(NSPoint(x: round(clampedX), y: round(bounds.minY)))
         } else if !dragLifted && (dragOriginMode == "fullscreen_side_peek" || dragOriginMode == "edge_right") && dx > -100 {
-            let clampedY = min(max(dragStartOrigin.y + dy, bounds.minY + 12), bounds.maxY - panel.frame.height - 12)
-            let span = max(1, bounds.height - panel.frame.height)
-            edgeYRatio = min(max((clampedY - bounds.minY) / span, 0.04), 0.88)
-            panel.setFrameOrigin(NSPoint(x: round(bounds.maxX - panel.frame.width), y: round(clampedY)))
+            if lastSurfaceKind == "window_right_wall" {
+                let clampedY = min(max(dragStartOrigin.y + dy, bounds.minY + 8), bounds.maxY - panel.frame.height - 8)
+                let ctx = inspectScreenContext(primaryHeight: primaryDisplayHeight())
+                let baseRect = (anchorMode == .kitty ? ctx.kittyBounds : ctx.frontmostBounds)
+                if let br = baseRect {
+                    let primaryH = primaryDisplayHeight()
+                    let winBottom = primaryH - (br.origin.y + br.height)
+                    let span = max(1, br.height - panel.frame.height)
+                    let boundedY = min(max(clampedY, winBottom), winBottom + span)
+                    windowRightYRatio = min(max((boundedY - winBottom) / span, 0.05), 0.88)
+                    panel.setFrameOrigin(NSPoint(x: round(min(bounds.maxX, br.maxX) - panel.frame.width), y: round(boundedY)))
+                } else {
+                    panel.setFrameOrigin(NSPoint(x: round(panel.frame.origin.x), y: round(clampedY)))
+                }
+            } else {
+                let clampedY = min(max(dragStartOrigin.y + dy, bounds.minY + 12), bounds.maxY - panel.frame.height - 12)
+                let span = max(1, bounds.height - panel.frame.height)
+                edgeYRatio = min(max((clampedY - bounds.minY) / span, 0.04), 0.88)
+                panel.setFrameOrigin(NSPoint(x: round(bounds.maxX - panel.frame.width), y: round(clampedY)))
+            }
         } else {
             // Deliberately lifted off the edge: float temporarily under cursor WITHOUT permanently overwriting anchorMode!
             if !dragLifted {
@@ -1440,9 +2120,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         isDragging = false
         webView.evaluateJavaScript("window.__fanDragEnd && window.__fanDragEnd();", completionHandler: nil)
 
-        // If user just slid her smoothly along her existing edge/bezel, stay cleanly attached!
+        // If user just slid her smoothly along her existing edge/bezel, persist & stay cleanly attached!
         if !dragLifted {
-            if dragOriginMode == "fullscreen_bottom_peek" || dragOriginMode == "fullscreen_side_peek" || dragOriginMode == "edge_right" {
+            if lastSurfaceKind == "window_right_wall" {
+                postDaemon(path: "settings", payload: ["windowRightYRatio": Double(windowRightYRatio)])
+                updateWindowPosition(force: true)
+            } else if dragOriginMode == "fullscreen_bottom_peek" || dragOriginMode == "fullscreen_side_peek" || dragOriginMode == "edge_right" {
                 updateWindowPosition(force: true)
             }
             return
@@ -1455,9 +2138,43 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let petCenterX = pf.maxX - 105 * scaleFactor
         let petBottomY = pf.minY
 
+        // 0. Magnetic snap onto ANY visible window's TOP, BOTTOM, or RIGHT edge (checked first so dragging inside a window stays in-window!)
+        if !isInFullscreen {
+            let primaryH = primaryDisplayHeight()
+            if let hit = findSnapWindowEdge(petCenterX: petCenterX, petBottomY: petBottomY, mouse: mouse, primaryH: primaryH) {
+                let winBottomAppKit = primaryH - (hit.rect.origin.y + hit.rect.height)
+                let nearScreenRight = (hit.edge == .right && mouse.x >= bounds.maxX - 42)
+                let nearScreenBottom = (hit.edge == .bottom && mouse.y <= bounds.minY + 34 && winBottomAppKit <= bounds.minY + 24)
+                if !nearScreenRight && !nearScreenBottom {
+                    tempFreeOrigin = nil
+                    pinnedScreenID = nil
+                    let isKittyHit = hit.owner.lowercased().contains("kitty")
+                    let nextMode: AnchorMode = (anchorMode == .kitty && isKittyHit) ? .kitty : .focused
+                    if hit.edge == .right {
+                        let span = max(1, hit.rect.height - round(320 * scaleFactor))
+                        windowRightYRatio = min(max((pf.minY - winBottomAppKit) / span, 0.05), 0.88)
+                        applyWindowEdge(.right, persist: true)
+                        postDaemon(path: "settings", payload: ["windowRightYRatio": Double(windowRightYRatio)])
+                        applyMode(nextMode, persist: true)
+                        sendSnapToast("➡️ 贴到窗口右边探头啦～（上下可拖）")
+                    } else {
+                        let ratio = min(max((petCenterX - hit.rect.minX) / max(1, hit.rect.width), 0.0), 1.0)
+                        applyWindowEdge(hit.edge, persist: true)
+                        postDaemon(path: "settings", payload: ["windowXRatio": Double(ratio)])
+                        applyMode(nextMode, persist: true)
+                        let js = String(format: "window.__fanSnapRatio && window.__fanSnapRatio(%.3f);", Double(ratio))
+                        webView.evaluateJavaScript(js, completionHandler: nil)
+                        sendSnapToast(hit.edge == .bottom ? "⬇️ 坐到窗口底边啦～（左右可拖）" : "⬆️ 爬回窗口顶沿啦～（左右可拖）")
+                    }
+                    return
+                }
+            }
+        }
+
         // 1. Magnetic snap to right screen bezel (90° sideways wall peek)
         if mouse.x >= bounds.maxX - 96 || pf.maxX >= bounds.maxX - 36 {
             tempFreeOrigin = nil
+            pinnedScreenID = displayID(of: scr)
             let span = max(1, bounds.height - round(290 * scaleFactor))
             edgeYRatio = min(max((pf.minY - bounds.minY) / span, 0.04), 0.88)
             if isInFullscreen {
@@ -1472,6 +2189,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         // 2. Magnetic snap to bottom screen bezel / Dock
         if mouse.y <= bounds.minY + 90 || petBottomY <= bounds.minY + 64 {
             tempFreeOrigin = nil
+            pinnedScreenID = displayID(of: scr)
             if isInFullscreen {
                 let w: CGFloat = round(340 * scaleFactor)
                 let span = max(1, bounds.width - w)
@@ -1489,13 +2207,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             return
         }
 
-        // 3. Magnetic snap onto ANY visible window's top or bottom edge!
-        if !isInFullscreen, let primaryH = NSScreen.screens.first?.frame.height {
+        // 3. Fallback: if near a window edge at the screen edge, still snap onto the window cleanly!
+        if !isInFullscreen {
+            let primaryH = primaryDisplayHeight()
             if let hit = findSnapWindowEdge(petCenterX: petCenterX, petBottomY: petBottomY, mouse: mouse, primaryH: primaryH) {
                 tempFreeOrigin = nil
+                pinnedScreenID = nil
                 let ratio = min(max((petCenterX - hit.rect.minX) / max(1, hit.rect.width), 0.0), 1.0)
                 let isKittyHit = hit.owner.lowercased().contains("kitty")
                 let nextMode: AnchorMode = (anchorMode == .kitty && isKittyHit) ? .kitty : .focused
+                applyWindowEdge(hit.edge, persist: true)
                 applyMode(nextMode, persist: true)
                 let js = String(format: "window.__fanSnapRatio && window.__fanSnapRatio(%.3f);", Double(ratio))
                 webView.evaluateJavaScript(js, completionHandler: nil)
@@ -1516,12 +2237,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
         tempFreeOrigin = pf.origin
         tempFreeSetAt = CACurrentMediaTime()
-        if let primaryH = NSScreen.screens.first?.frame.height {
-            let ctx = inspectScreenContext(primaryHeight: primaryH)
-            tempFreeWindowId = ctx.frontmostWindowId
-        } else {
-            tempFreeWindowId = lastTrackedWindowId
-        }
+        let ctx = inspectScreenContext(primaryHeight: primaryDisplayHeight())
+        tempFreeWindowId = ctx.frontmostWindowId
         sendSnapToast("🍷 先在这小吧台歇会儿，你切窗口我就跟过去～")
     }
 
@@ -1574,9 +2291,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let sizeDiff = abs(cur.width - target.width) + abs(cur.height - target.height)
         let curScreen = screenForAppKitPoint(NSPoint(x: cur.midX, y: cur.midY))
         let targetScreen = screenForAppKitPoint(NSPoint(x: target.midX, y: target.midY))
-        let switchingMonitors = (curScreen != targetScreen)
+        let switchingMonitors = (displayID(of: curScreen) != displayID(of: targetScreen))
         if sizeDiff > 320 || switchingMonitors {
             panel.setFrame(target, display: true)
+            if switchingMonitors && !isHiddenPet && !isAutoHiddenForFullscreen {
+                panel.orderFrontRegardless()
+            }
             targetFrame = nil
             return
         }
@@ -1650,53 +2370,123 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         }
     }
 
-    func screenContaining(cgPoint: CGPoint, primaryHeight: CGFloat) -> NSScreen {
-        let appKitPoint = NSPoint(x: cgPoint.x, y: primaryHeight - cgPoint.y)
-        for s in NSScreen.screens {
-            if s.frame.contains(appKitPoint) {
+    func displayID(of screen: NSScreen) -> CGDirectDisplayID {
+        if let num = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
+            return CGDirectDisplayID(num.uint32Value)
+        }
+        return CGMainDisplayID()
+    }
+
+    func screen(forDisplayID id: CGDirectDisplayID?) -> NSScreen? {
+        guard let id = id else { return nil }
+        return NSScreen.screens.first { displayID(of: $0) == id }
+    }
+
+    func primaryDisplayHeight() -> CGFloat {
+        // CoreGraphics / AX coordinates are ALWAYS relative to the display whose AppKit origin is (0, 0).
+        if let primary = NSScreen.screens.first(where: { abs($0.frame.origin.x) < 0.5 && abs($0.frame.origin.y) < 0.5 }) {
+            return primary.frame.height
+        }
+        let cgH = CGDisplayBounds(CGMainDisplayID()).height
+        if cgH > 0 { return cgH }
+        return NSScreen.screens.first?.frame.height ?? 900
+    }
+
+    func nearestScreen(toAppKitPoint pt: NSPoint) -> NSScreen {
+        let screens = NSScreen.screens
+        guard let first = screens.first else {
+            return NSScreen.main!
+        }
+        var best = first
+        var bestDistSq = CGFloat.greatestFiniteMagnitude
+        for s in screens {
+            if s.frame.contains(pt) {
                 return s
             }
+            let cx = min(max(pt.x, s.frame.minX), s.frame.maxX)
+            let cy = min(max(pt.y, s.frame.minY), s.frame.maxY)
+            let dSq = (pt.x - cx) * (pt.x - cx) + (pt.y - cy) * (pt.y - cy)
+            if dSq < bestDistSq {
+                bestDistSq = dSq
+                best = s
+            }
         }
-        return NSScreen.main ?? NSScreen.screens[0]
+        return best
+    }
+
+    func screenContaining(cgPoint: CGPoint, primaryHeight: CGFloat) -> NSScreen {
+        let appKitPoint = NSPoint(x: cgPoint.x, y: primaryHeight - cgPoint.y)
+        return nearestScreen(toAppKitPoint: appKitPoint)
+    }
+
+    func screenContaining(cgRect: CGRect, primaryHeight: CGFloat) -> NSScreen {
+        let appKitRect = NSRect(
+            x: cgRect.origin.x,
+            y: primaryHeight - (cgRect.origin.y + cgRect.height),
+            width: cgRect.width,
+            height: cgRect.height
+        )
+        var bestScreen: NSScreen? = nil
+        var bestArea: CGFloat = 0
+        for s in NSScreen.screens {
+            let inter = s.frame.intersection(appKitRect)
+            if !inter.isNull && !inter.isEmpty {
+                let area = inter.width * inter.height
+                if area > bestArea {
+                    bestArea = area
+                    bestScreen = s
+                }
+            }
+        }
+        if let best = bestScreen {
+            return best
+        }
+        return nearestScreen(toAppKitPoint: NSPoint(x: appKitRect.midX, y: appKitRect.midY))
     }
 
     func isCGPointOnAnyScreen(_ cgPoint: CGPoint, primaryHeight: CGFloat) -> Bool {
         let appKitPoint = NSPoint(x: cgPoint.x, y: primaryHeight - cgPoint.y)
-        return NSScreen.screens.contains { $0.frame.contains(appKitPoint) }
+        return NSScreen.screens.contains { $0.frame.insetBy(dx: -4, dy: -4).contains(appKitPoint) }
     }
 
     func screenForAppKitPoint(_ pt: NSPoint) -> NSScreen {
-        for s in NSScreen.screens {
-            if s.frame.contains(pt) {
-                return s
-            }
-        }
-        return NSScreen.main ?? NSScreen.screens[0]
+        return nearestScreen(toAppKitPoint: pt)
     }
 
-    func axFocusedWindowRect(pid: pid_t) -> CGRect? {
+    func axFocusedWindowInfo(pid: pid_t) -> (rect: CGRect, title: String)? {
         guard AXIsProcessTrusted() else { return nil }
         let appEl = AXUIElementCreateApplication(pid)
-        var winRef: AnyObject?
-        guard AXUIElementCopyAttributeValue(appEl, kAXFocusedWindowAttribute as CFString, &winRef) == .success,
-              let winObj = winRef else { return nil }
-        let winEl = winObj as! AXUIElement
-        var posRef: AnyObject?
-        var sizeRef: AnyObject?
-        guard AXUIElementCopyAttributeValue(winEl, kAXPositionAttribute as CFString, &posRef) == .success,
-              AXUIElementCopyAttributeValue(winEl, kAXSizeAttribute as CFString, &sizeRef) == .success,
-              let pVal = posRef, let sVal = sizeRef else { return nil }
-        var pt = CGPoint.zero
-        var sz = CGSize.zero
-        guard AXValueGetValue(pVal as! AXValue, .cgPoint, &pt),
-              AXValueGetValue(sVal as! AXValue, .cgSize, &sz),
-              sz.width >= 180, sz.height >= 120 else { return nil }
-        return CGRect(origin: pt, size: sz)
+
+        func readWindow(_ attr: String) -> (rect: CGRect, title: String)? {
+            var winRef: AnyObject?
+            guard AXUIElementCopyAttributeValue(appEl, attr as CFString, &winRef) == .success,
+                  let winObj = winRef else { return nil }
+            let winEl = winObj as! AXUIElement
+            var posRef: AnyObject?
+            var sizeRef: AnyObject?
+            guard AXUIElementCopyAttributeValue(winEl, kAXPositionAttribute as CFString, &posRef) == .success,
+                  AXUIElementCopyAttributeValue(winEl, kAXSizeAttribute as CFString, &sizeRef) == .success,
+                  let pVal = posRef, let sVal = sizeRef else { return nil }
+            var pt = CGPoint.zero
+            var sz = CGSize.zero
+            guard AXValueGetValue(pVal as! AXValue, .cgPoint, &pt),
+                  AXValueGetValue(sVal as! AXValue, .cgSize, &sz),
+                  sz.width >= 180, sz.height >= 120 else { return nil }
+            var titleStr = ""
+            var titleRef: AnyObject?
+            if AXUIElementCopyAttributeValue(winEl, kAXTitleAttribute as CFString, &titleRef) == .success,
+               let t = titleRef as? String {
+                titleStr = t
+            }
+            return (CGRect(origin: pt, size: sz), titleStr)
+        }
+
+        return readWindow(kAXFocusedWindowAttribute) ?? readWindow(kAXMainWindowAttribute)
     }
 
     func inspectScreenContext(primaryHeight: CGFloat) -> ScreenContext {
-        let fallbackScreen = NSScreen.main ?? NSScreen.screens[0]
-        var ctx = ScreenContext(frontmostScreen: fallbackScreen)
+        let cursorScreen = screenForAppKitPoint(NSEvent.mouseLocation)
+        var ctx = ScreenContext(frontmostScreen: cursorScreen)
 
         let frontApp = NSWorkspace.shared.frontmostApplication
         let frontAppPid = frontApp?.processIdentifier
@@ -1704,18 +2494,32 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         ctx.frontmostOwner = frontAppName
         ctx.frontmostBundleId = frontApp?.bundleIdentifier ?? ""
 
-        // 1. If Accessibility is granted, read exact focused window rect for multi-window precision
-        var axWinRect: CGRect? = nil
+        // 1. If Accessibility is granted, read exact focused/main window rect & title for multi-monitor precision
+        var axWinInfo: (rect: CGRect, title: String)? = nil
         if let pid = frontAppPid, pid != ProcessInfo.processInfo.processIdentifier {
-            axWinRect = axFocusedWindowRect(pid: pid)
+            axWinInfo = axFocusedWindowInfo(pid: pid)
         }
 
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            if let ax = axWinInfo {
+                let finalScr = screenContaining(cgRect: ax.rect, primaryHeight: primaryHeight)
+                ctx.frontmostBounds = ax.rect
+                ctx.frontmostTitle = ax.title
+                ctx.frontmostScreen = finalScr
+            }
             return ctx
         }
 
-        var frontWindowFound = false
-        var firstRealWindow: (id: Int, owner: String, title: String, rect: CGRect, scr: NSScreen)? = nil
+        struct CandidateWin {
+            let id: Int
+            let owner: String
+            let title: String
+            let rect: CGRect
+            let scr: NSScreen
+        }
+
+        var frontCandidates: [CandidateWin] = []
+        var firstRealWindow: CandidateWin? = nil
         var largeOccludingRect: CGRect? = nil
 
         let selfPid = ProcessInfo.processInfo.processIdentifier
@@ -1742,30 +2546,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             let winId = (win[kCGWindowNumber as String] as? Int) ?? 0
             let title = (win[kCGWindowName as String] as? String) ?? ""
             let rect = CGRect(x: x, y: y, width: w, height: h)
-            let scr = screenContaining(cgPoint: CGPoint(x: rect.midX, y: rect.midY), primaryHeight: primaryHeight)
+            let scr = screenContaining(cgRect: rect, primaryHeight: primaryHeight)
+            let cand = CandidateWin(id: winId, owner: owner, title: title, rect: rect, scr: scr)
 
             if firstRealWindow == nil {
-                firstRealWindow = (winId, owner, title, rect, scr)
+                firstRealWindow = cand
             }
 
             let pidMatches = (frontAppPid != nil && winPid == frontAppPid)
             let nameMatches = (!frontAppName.isEmpty && lowerOwner == frontAppName.lowercased())
-            if !frontWindowFound && (frontAppPid == nil || pidMatches || nameMatches) {
-                frontWindowFound = true
-                let finalRect = axWinRect ?? rect
-                let finalScr = screenContaining(cgPoint: CGPoint(x: finalRect.midX, y: finalRect.midY), primaryHeight: primaryHeight)
-                ctx.frontmostWindowId = winId
-                ctx.frontmostBounds = finalRect
-                ctx.frontmostOwner = owner
-                ctx.frontmostTitle = title
-                ctx.frontmostScreen = finalScr
-
-                let full = finalScr.frame
-                let vis = finalScr.visibleFrame
-                let coversFullFrame = (finalRect.width >= full.width - 8 && finalRect.height >= full.height - 8)
-                let menuBarHidden = (vis.height >= full.height - 2) && (finalRect.width >= full.width - 20 && finalRect.height >= full.height - 48)
-                ctx.isNativeFullscreen = coversFullFrame || menuBarHidden
-                ctx.isMaximized = (finalRect.width >= vis.width - 20 && finalRect.height >= vis.height - 28)
+            if frontAppPid == nil || pidMatches || nameMatches {
+                frontCandidates.append(cand)
             }
 
             if lowerOwner == "kitty" && ctx.kittyBounds == nil {
@@ -1784,14 +2575,42 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
         }
 
-        // Fallback: if frontmost app uses a helper/localized process name, use WindowServer's true frontmost window!
-        if !frontWindowFound, let first = firstRealWindow {
-            let finalRect = axWinRect ?? first.rect
-            let finalScr = screenContaining(cgPoint: CGPoint(x: finalRect.midX, y: finalRect.midY), primaryHeight: primaryHeight)
-            ctx.frontmostWindowId = first.id
+        // Choose the EXACT active window across multiple monitors (even when same app has windows on 2+ screens!)
+        var chosen: CandidateWin? = nil
+        if !frontCandidates.isEmpty {
+            if let ax = axWinInfo {
+                // Match the CGWindowList entry geometrically closest to the AX focused/main window!
+                chosen = frontCandidates.min(by: { a, b in
+                    let da = abs(a.rect.origin.x - ax.rect.origin.x) + abs(a.rect.origin.y - ax.rect.origin.y) + abs(a.rect.width - ax.rect.width) + abs(a.rect.height - ax.rect.height)
+                    let db = abs(b.rect.origin.x - ax.rect.origin.x) + abs(b.rect.origin.y - ax.rect.origin.y) + abs(b.rect.width - ax.rect.width) + abs(b.rect.height - ax.rect.height)
+                    return da < db
+                })
+            } else if frontCandidates.count > 1 {
+                // Without AX: if this app spans multiple monitors, prefer the frontmost window on the monitor under the cursor
+                let cursorDisp = displayID(of: cursorScreen)
+                let spansMonitors = Set(frontCandidates.map { displayID(of: $0.scr) }).count > 1
+                if spansMonitors, let onCursorScr = frontCandidates.first(where: { displayID(of: $0.scr) == cursorDisp }) {
+                    chosen = onCursorScr
+                } else {
+                    chosen = frontCandidates.first
+                }
+            } else {
+                chosen = frontCandidates.first
+            }
+        } else {
+            chosen = firstRealWindow
+        }
+
+        if let c = chosen {
+            // Only override CG rect with AX rect if AX agrees reasonably (or if no CG match existed)
+            let finalRect = axWinInfo?.rect ?? c.rect
+            let finalScr = screenContaining(cgRect: finalRect, primaryHeight: primaryHeight)
+            ctx.frontmostWindowId = c.id
             ctx.frontmostBounds = finalRect
-            if ctx.frontmostOwner.isEmpty { ctx.frontmostOwner = first.owner }
-            ctx.frontmostTitle = first.title
+            if ctx.frontmostOwner.isEmpty || !frontCandidates.isEmpty {
+                ctx.frontmostOwner = c.owner
+            }
+            ctx.frontmostTitle = (!c.title.isEmpty) ? c.title : (axWinInfo?.title ?? "")
             ctx.frontmostScreen = finalScr
 
             let full = finalScr.frame
@@ -1800,6 +2619,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             let menuBarHidden = (vis.height >= full.height - 2) && (finalRect.width >= full.width - 20 && finalRect.height >= full.height - 48)
             ctx.isNativeFullscreen = coversFullFrame || menuBarHidden
             ctx.isMaximized = (finalRect.width >= vis.width - 20 && finalRect.height >= vis.height - 28)
+        } else if let ax = axWinInfo {
+            let finalScr = screenContaining(cgRect: ax.rect, primaryHeight: primaryHeight)
+            ctx.frontmostBounds = ax.rect
+            ctx.frontmostTitle = ax.title
+            ctx.frontmostScreen = finalScr
         }
 
         return ctx
@@ -1825,12 +2649,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     func scheduleFrame(_ target: NSRect, force: Bool) {
-        if force {
-            if !framesApproxEqual(panel.frame, target, eps: 1.0) {
+        let cur = panel.frame
+        let curScr = screenForAppKitPoint(NSPoint(x: cur.midX, y: cur.midY))
+        let dstScr = screenForAppKitPoint(NSPoint(x: target.midX, y: target.midY))
+        let switchingMonitors = (displayID(of: curScr) != displayID(of: dstScr))
+        if force || switchingMonitors {
+            if !framesApproxEqual(cur, target, eps: 1.0) {
                 panel.setFrame(target, display: true)
             }
+            if switchingMonitors && !isHiddenPet && !isAutoHiddenForFullscreen {
+                panel.orderFrontRegardless()
+            }
             targetFrame = nil
-        } else if !framesApproxEqual(targetFrame ?? panel.frame, target, eps: 1.2) {
+        } else if !framesApproxEqual(targetFrame ?? cur, target, eps: 1.2) {
             targetFrame = target
         }
     }
@@ -1926,8 +2757,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
     func updateWindowPosition(force: Bool) {
         if isHiddenPet || isDragging { return }
-        guard let primaryScreen = NSScreen.screens.first else { return }
-        let primaryH = primaryScreen.frame.height
+        guard !NSScreen.screens.isEmpty else { return }
+        let primaryH = primaryDisplayHeight()
         let ctx = inspectScreenContext(primaryHeight: primaryH)
         let activeScreen = ctx.frontmostScreen
 
@@ -1965,7 +2796,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             setAutoHiddenForFullscreen(false)
             isInFullscreen = ctx.isNativeFullscreen
             updatePanelLevel()
-            let bounds = ctx.isNativeFullscreen ? activeScreen.frame : activeScreen.visibleFrame
+            let barScr = screen(forDisplayID: barScreenID) ?? activeScreen
+            let bounds = ctx.isNativeFullscreen ? barScr.frame : barScr.visibleFrame
             let barW = min(round(620 * max(0.92, min(1.15, scaleFactor))), bounds.width - 20)
             let barH = min(round(500 * max(0.92, min(1.15, scaleFactor))), bounds.height - 20)
             let x = round(bounds.midX - barW * 0.5)
@@ -2064,10 +2896,63 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
         let barHeight: CGFloat = round(320 * scaleFactor)
 
+        func placeOnWindowRect(
+            _ rect: CGRect,
+            screen: NSScreen,
+            minWidth: CGFloat,
+            effectiveBarMode: String
+        ) {
+            let vis = screen.visibleFrame
+            let winTopAppKit = primaryH - rect.origin.y
+            let winBottomAppKit = primaryH - (rect.origin.y + rect.height)
+
+            if windowEdge == .right {
+                // 90° sideways peek flush against the window's inner right border!
+                let w: CGFloat = round(440 * scaleFactor)
+                let h: CGFloat = round(320 * scaleFactor)
+                let rightEdge = min(vis.maxX, rect.maxX)
+                let x = round(max(vis.minX, rightEdge - w))
+                let minY = max(vis.minY, winBottomAppKit)
+                let maxY = max(minY, min(vis.maxY - h, winTopAppKit - h))
+                let y = round(minY + (maxY - minY) * windowRightYRatio)
+                let target = NSRect(x: x, y: y, width: w, height: h)
+                scheduleFrame(target, force: force)
+                setEffectiveMode("edge_right", hasSupport: false, surface: "window_right_wall")
+                return
+            }
+
+            let desiredW = min(max(rect.width, minWidth), vis.width)
+            let clampedX = min(max(rect.origin.x, vis.minX), vis.maxX - desiredW)
+
+            if windowEdge == .bottom {
+                let bottomY = max(vis.minY, winBottomAppKit)
+                let target = NSRect(x: round(clampedX), y: round(bottomY), width: round(desiredW), height: barHeight)
+                scheduleFrame(target, force: force)
+                setEffectiveMode(effectiveBarMode, hasSupport: true, surface: "window_inner_bottom")
+                return
+            }
+
+            let topY = winTopAppKit - 3
+            let headroom = vis.maxY - topY
+            let minHeadroom = round((windowEdge == .top ? 115 : 150) * scaleFactor)
+            if headroom >= minHeadroom {
+                let clampedH = min(barHeight, round(headroom))
+                let target = NSRect(x: round(clampedX), y: round(topY), width: round(desiredW), height: clampedH)
+                scheduleFrame(target, force: force)
+                setEffectiveMode(effectiveBarMode, hasSupport: true, surface: "window_outer_top")
+                return
+            }
+
+            let bottomY = max(vis.minY, winBottomAppKit)
+            let target = NSRect(x: round(clampedX), y: round(bottomY), width: round(desiredW), height: barHeight)
+            scheduleFrame(target, force: force)
+            setEffectiveMode(effectiveBarMode, hasSupport: true, surface: "window_inner_bottom")
+        }
+
         switch anchorMode {
         case .focused:
-            if let axBox = focusedAXBoxBounds(primaryHeight: primaryH, containerWindow: ctx.frontmostBounds) {
-                let scr = screenContaining(cgPoint: CGPoint(x: axBox.midX, y: axBox.midY), primaryHeight: primaryH)
+            if windowEdge == .auto, let axBox = focusedAXBoxBounds(primaryHeight: primaryH, containerWindow: ctx.frontmostBounds) {
+                let scr = screenContaining(cgRect: axBox, primaryHeight: primaryH)
                 let vis = scr.visibleFrame
                 let boxTopAppKit = primaryH - axBox.origin.y
                 let boxBottomAppKit = primaryH - (axBox.origin.y + axBox.height)
@@ -2093,28 +2978,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
 
             if let fb = ctx.frontmostBounds {
-                let vis = ctx.frontmostScreen.visibleFrame
-                let winTopAppKit = primaryH - fb.origin.y
-                let winBottomAppKit = primaryH - (fb.origin.y + fb.height)
-                let desiredW = min(max(fb.width, 420), vis.width)
-                let clampedX = min(max(fb.origin.x, vis.minX), vis.maxX - desiredW)
-
-                let topY = winTopAppKit - 3
-                let headroom = vis.maxY - topY
-                if headroom >= round(150 * scaleFactor) {
-                    // Clamp height to available headroom so macOS never pushes the panel down into the window!
-                    let clampedH = min(barHeight, round(headroom))
-                    let target = NSRect(x: round(clampedX), y: round(topY), width: round(desiredW), height: clampedH)
-                    scheduleFrame(target, force: force)
-                    setEffectiveMode("focused_bar", hasSupport: true, surface: "window_outer_top")
-                    return
-                }
-
-                // Inner bottom edge of the active window (when maximized/near menu bar)
-                let bottomY = max(vis.minY, winBottomAppKit)
-                let target = NSRect(x: round(clampedX), y: round(bottomY), width: round(desiredW), height: barHeight)
-                scheduleFrame(target, force: force)
-                setEffectiveMode("focused_bar", hasSupport: true, surface: "window_inner_bottom")
+                placeOnWindowRect(fb, screen: ctx.frontmostScreen, minWidth: 420, effectiveBarMode: "focused_bar")
                 return
             }
 
@@ -2127,31 +2991,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
         case .kitty:
             if let kb = ctx.kittyBounds, let targetScreen = ctx.kittyScreen {
-                let vis = targetScreen.visibleFrame
-                let kittyTopAppKit = primaryH - kb.origin.y
-                let desiredW = min(max(kb.width, 460), vis.width)
-                let clampedX = min(max(kb.origin.x, vis.minX), vis.maxX - desiredW)
-
-                let desiredY = kittyTopAppKit - 3
-                let headroom = vis.maxY - desiredY
-                let hasHeadroom = headroom >= round(150 * scaleFactor)
-
-                if hasHeadroom {
-                    let clampedH = min(barHeight, round(headroom))
-                    let target = NSRect(x: round(clampedX), y: round(desiredY), width: round(desiredW), height: clampedH)
-                    scheduleFrame(target, force: force)
-                    setEffectiveMode("kitty_bar", hasSupport: true, surface: "window_outer_top")
-                    return
-                } else {
-                    // Kitty is maximized on normal desktop (NOT native fullscreen!) ->
-                    // sit flush on Kitty's inner bottom edge instead of triggering fullscreen auto-hide!
-                    let kittyBottomAppKit = primaryH - (kb.origin.y + kb.height)
-                    let bottomY = max(vis.minY, kittyBottomAppKit)
-                    let target = NSRect(x: round(clampedX), y: round(bottomY), width: round(desiredW), height: barHeight)
-                    scheduleFrame(target, force: force)
-                    setEffectiveMode("kitty_bar", hasSupport: true, surface: "window_inner_bottom")
-                    return
-                }
+                placeOnWindowRect(kb, screen: targetScreen, minWidth: 460, effectiveBarMode: "kitty_bar")
+                return
             }
             let vis = activeScreen.visibleFrame
             let w: CGFloat = round(440 * scaleFactor)
@@ -2162,7 +3003,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             setEffectiveMode("edge_right", hasSupport: false, surface: "side_wall")
 
         case .edgeRight:
-            let vis = activeScreen.visibleFrame
+            let edgeScr = screen(forDisplayID: pinnedScreenID) ?? activeScreen
+            let vis = edgeScr.visibleFrame
             let w: CGFloat = round(440 * scaleFactor)
             let h: CGFloat = round(320 * scaleFactor)
             let clampedY = round(vis.minY + (vis.height - h) * edgeYRatio)
@@ -2171,7 +3013,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             setEffectiveMode("edge_right", hasSupport: false, surface: "side_wall")
 
         case .dockBottom:
-            let vis = activeScreen.visibleFrame
+            let dockScr = screen(forDisplayID: pinnedScreenID) ?? activeScreen
+            let vis = dockScr.visibleFrame
             let w = round(min(920, vis.width * 0.72))
             let target = NSRect(x: round(vis.midX - w / 2), y: round(vis.minY), width: w, height: barHeight)
             scheduleFrame(target, force: force)
@@ -2222,6 +3065,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func applyMode(_ mode: AnchorMode, persist: Bool = false) {
         anchorMode = mode
         tempFreeOrigin = nil
+        if mode != .edgeRight && mode != .dockBottom {
+            pinnedScreenID = nil
+        }
         for (m, item) in modeItems {
             item.state = (m == mode) ? .on : .off
         }
@@ -2229,6 +3075,71 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         pushHostState()
         if persist {
             postDaemon(path: "settings", payload: ["anchorMode": mode.rawValue])
+        }
+    }
+
+    func applyWindowEdge(_ edge: WindowEdge, persist: Bool = false) {
+        windowEdge = edge
+        for (e, item) in windowEdgeItems {
+            item.state = (e == edge) ? .on : .off
+        }
+        updateWindowPosition(force: true)
+        pushHostState()
+        if persist {
+            postDaemon(path: "settings", payload: ["windowEdge": edge.rawValue])
+        }
+    }
+
+    func buildWindowEdgeSubmenu(trackItems: Bool) -> NSMenu {
+        let sub = NSMenu()
+        let edgeList: [(WindowEdge, String)] = [
+            (.auto, "✨ 自动（顶沿优先，满屏转底沿）"),
+            (.top, "⬆️ 窗口顶沿（左右可拖）"),
+            (.bottom, "⬇️ 窗口底沿（不挡标题栏/标签页）"),
+            (.right, "➡️ 窗口右侧边探头（上下可拖）")
+        ]
+        for (edge, label) in edgeList {
+            let item = NSMenuItem(title: label, action: #selector(selectWindowEdge(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = edge.rawValue
+            item.state = (edge == windowEdge) ? .on : .off
+            sub.addItem(item)
+            if trackItems {
+                windowEdgeItems[edge] = item
+            }
+        }
+        sub.addItem(.separator())
+        let hPos: [(Double, String)] = [
+            (0.05, "⬅️ 水平位置：靠左"),
+            (0.50, "↔️ 水平位置：居中"),
+            (0.95, "➡️ 水平位置：靠右")
+        ]
+        for (ratio, label) in hPos {
+            let item = NSMenuItem(title: label, action: #selector(selectWindowXRatio(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = ratio
+            sub.addItem(item)
+        }
+        return sub
+    }
+
+    @objc func selectWindowEdge(_ sender: NSMenuItem) {
+        if let raw = sender.representedObject as? String, let edge = WindowEdge(rawValue: raw) {
+            applyWindowEdge(edge, persist: true)
+            if anchorMode != .focused && anchorMode != .kitty {
+                applyMode(.focused, persist: true)
+            }
+        }
+    }
+
+    @objc func selectWindowXRatio(_ sender: NSMenuItem) {
+        if let ratio = sender.representedObject as? Double {
+            if windowEdge == .right {
+                applyWindowEdge(.auto, persist: true)
+            }
+            postDaemon(path: "settings", payload: ["windowXRatio": ratio])
+            let js = String(format: "window.__fanSnapRatio && window.__fanSnapRatio(%.3f);", ratio)
+            webView.evaluateJavaScript(js, completionHandler: nil)
         }
     }
 
@@ -2250,6 +3161,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             NSApp.activate(ignoringOtherApps: true)
             pushAXStatusToSettings()
             pushAudioStatusToSettings()
+            if let snap = sensorHub?.snapshot {
+                pushSensorSnapshot(snap)
+            }
             startAXPolling()
             return
         }
@@ -2287,6 +3201,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             self?.pushAXStatusToSettings()
+            self?.pushAudioStatusToSettings()
+            if let snap = self?.sensorHub?.snapshot {
+                self?.pushSensorSnapshot(snap)
+            }
             self?.startAXPolling()
         }
     }
@@ -2426,6 +3344,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let modeRoot = NSMenuItem(title: "🎯 停靠模式", action: nil, keyEquivalent: "")
         modeRoot.submenu = modeSub
         menu.addItem(modeRoot)
+
+        // In-window position submenu
+        let edgeRoot = NSMenuItem(title: "📐 窗口内位置", action: nil, keyEquivalent: "")
+        edgeRoot.submenu = buildWindowEdgeSubmenu(trackItems: false)
+        menu.addItem(edgeRoot)
 
         // Fullscreen policy submenu
         let fsSub = NSMenu()
@@ -2710,11 +3633,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         if playing {
             if audioMeter == nil {
                 audioMeter = SystemAudioMeter(
-                    onReading: { [weak self] level, bass, beat, b0, b1, b2 in
+                    onReading: { [weak self] level, bass, beat, phase, bpm, conf, b0, b1, b2 in
                         guard let self = self, !self.isHiddenPet, !self.isAutoHiddenForFullscreen else { return }
                         let js = String(
-                            format: "window.__fanAudioMeter && window.__fanAudioMeter(%.3f, %.3f, %.3f, %.3f, %.3f, %.3f);",
-                            level, bass, beat, b0, b1, b2
+                            format: "window.__fanAudioMeter && window.__fanAudioMeter(%.3f, %.3f, %.3f, %.4f, %.1f, %.3f, %.3f, %.3f, %.3f);",
+                            level, bass, beat, phase, bpm, conf, b0, b1, b2
                         )
                         self.webView.evaluateJavaScript(js, completionHandler: nil)
                     },

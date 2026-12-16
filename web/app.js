@@ -99,6 +99,20 @@
   let barWheelAngle = 0;
   let barTossTimer = null;
 
+  // Live Mac physical sensor state pushed from native Swift PhysicalSensorHub
+  const sensors = {
+    enabled: true,
+    lidAngle: null,
+    brightness: null,
+    thermalState: "nominal",
+    batteryTempC: null,
+    isDimAmbient: false,
+    isOverheating: false,
+    forcePressure: 0,
+    forceStage: 0,
+    nextHeatParticleAt: 0
+  };
+
   const STATE_LABELS = {
     peek: "偷窥中",
     idle_sober: "清醒监工",
@@ -281,15 +295,24 @@
     patStrokes: [],
     patCooldownUntil: 0,
 
-    // Real-time CoreAudio live music energy & beat state
+    // Real-time CoreAudio BTrack (vDSP FFT + Comb-Filter) beat clock state
     musicPlayingSent: false,
     audioLive: false,
     audioSeenAt: 0,
     audioLevel: 0,
     audioBass: 0,
     audioBeat: 0,
+    audioBpm: 120,
+    audioConfidence: 0,
     audioEnergySmooth: 0,
     audioSwayPhase: 0,
+    beatIntervals: [],
+    liveBeatMs: 500,
+    beatPhase: 0,
+    beatCount: 0,
+    beatEnv: 0,
+    lastBeatHitAt: 0,
+    lastMusicTrackKey: "",
     audioHypeUntil: 0,
     audioHypeGif: null,
     musicStage: "anchor",    // "anchor" | "bridge" | "hype"
@@ -423,10 +446,27 @@
       const prevBossKey = state.settings?.bossHotkey;
       const prevChatKey = state.settings?.chatHotkey;
       const prevJumpKey = state.settings?.jumpHotkey;
+      const prevWindowEdge = state.settings?.windowEdge;
+      const prevPhys = state.settings?.physicalSensorsEnabled;
+      const wasSynced = hostSettingsSynced;
       state.settings = { ...state.settings, ...snap.settings };
       life.wigglePatrol = Boolean(state.settings.wigglePatrol);
+      sensors.enabled = state.settings.physicalSensorsEnabled !== false;
+      if (!sensors.enabled) {
+        document.body.classList.remove("sensor-dim-ambient", "sensor-overheat");
+      }
+      if (typeof snap.settings.windowXRatio === "number" && Number.isFinite(snap.settings.windowXRatio)) {
+        const nextRatio = Math.min(1, Math.max(0, snap.settings.windowXRatio));
+        const changed = !wasSynced || Math.abs(nextRatio - (life.preferredXRatio ?? 1)) > 0.02;
+        life.preferredXRatio = nextRatio;
+        if (changed && !life.dragging && life.patrolState === "rest" && isWidePatrolMode()) {
+          window.__fanSnapRatio?.(nextRatio);
+        }
+      }
       if (
         !hostSettingsSynced ||
+        (typeof snap.settings.physicalSensorsEnabled === "boolean" && snap.settings.physicalSensorsEnabled !== prevPhys) ||
+        (typeof snap.settings.windowEdge === "string" && snap.settings.windowEdge !== prevWindowEdge) ||
         (typeof snap.settings.bossHotkey === "string" && snap.settings.bossHotkey !== prevBossKey) ||
         (typeof snap.settings.chatHotkey === "string" && snap.settings.chatHotkey !== prevChatKey) ||
         (typeof snap.settings.jumpHotkey === "string" && snap.settings.jumpHotkey !== prevJumpKey)
@@ -567,11 +607,20 @@
     if (isNowPlaying) {
       const bpm = Math.min(180, Math.max(60, Number(m.bpm || 114)));
       const beatMs = Math.round(60000 / bpm);
+      const trackKey = `${m.app || ""}:${m.title || ""}:${m.artist || ""}`;
+      if (trackKey !== life.lastMusicTrackKey) {
+        life.lastMusicTrackKey = trackKey;
+        life.beatIntervals = [];
+        life.liveBeatMs = beatMs;
+        life.beatPhase = 0;
+        life.beatEnv = 0;
+      }
       document.documentElement.style.setProperty("--beat-ms", `${beatMs}ms`);
       document.body.classList.add("music-playing", `music-${m.vibe || "groove"}`);
       musicTitle.textContent = m.artist ? `${m.title} · ${m.artist}` : m.title;
       musicPill.classList.remove("hidden");
     } else {
+      life.lastMusicTrackKey = "";
       musicPill.classList.add("hidden");
     }
 
@@ -746,6 +795,52 @@
     return false;
   }
 
+  // Calibrated rhythm-loop GIFs (measured via per-frame vertical/horizontal centroid analysis):
+  // beats = musical beats per full GIF cycle; anchorFrac = fraction of loop where visual downbeat lands!
+  const RHYTHM_GIF_META = {
+    "fan_26.gif": { beats: 1, anchorFrac: 0.17 }, // 6f 540ms, peakDown=frame 1
+    "fan_28.gif": { beats: 1, anchorFrac: 0.17 }, // 6f 540ms, peakDown=frame 1
+    "fan_50.gif": { beats: 1, anchorFrac: 0.33 }, // 6f 500ms, peakDown=frame 2
+    "fan_01.gif": { beats: 1, anchorFrac: 0.00 }, // 4f 500ms, peakDown=frame 0
+    "fan_18.gif": { beats: 1, anchorFrac: 0.50 }, // 4f 330ms, peakDown=frame 2
+    "fan_19.gif": { beats: 1, anchorFrac: 0.50 }  // 4f 330ms, peakDown=frame 2
+  };
+
+  function currentMusicGifName() {
+    if (!canvasPlayer.url) return "";
+    const parts = canvasPlayer.url.split("/");
+    return parts[parts.length - 1] || "";
+  }
+
+  // gif-to-the-beat phase-locked renderer:
+  // - Calibrated dance GIFs lock their exact frame index to the continuous BTrack beat clock
+  //   so the character's own drawn bounce/pump hits ON THE BEAT!
+  // - Calm blinking portraits keep their natural blink tempo (0.9x) without frantic speeding.
+  function renderMusicCanvasFrame(dtSec, beatCount, beatPhase, energy) {
+    if (!canvasPlayer.active || !canvasPlayer.decoded || !canvasPlayer.decoded.frames.length) return false;
+    const gifName = currentMusicGifName();
+    const meta = RHYTHM_GIF_META[gifName];
+    if (meta) {
+      if (energy < 0.03) {
+        // Nearly silent pause: gently drift at slow idle speed
+        stepMusicCanvasFrames(dtSec, 0.22);
+        return true;
+      }
+      const frames = canvasPlayer.decoded.frames;
+      const beatPos = beatCount + beatPhase;
+      const loopPhase = (((beatPos / meta.beats) + meta.anchorFrac) % 1 + 1) % 1;
+      const targetIdx = Math.floor(loopPhase * frames.length) % frames.length;
+      if (targetIdx !== canvasPlayer.frameIdx) {
+        canvasPlayer.frameIdx = targetIdx;
+        drawCanvasFrame(canvasPlayer.decoded, targetIdx);
+      }
+      return true;
+    }
+    // Calm expression GIF (fan_38, fan_48, fan_35, etc.): preserve natural blinking pace!
+    stepMusicCanvasFrames(dtSec, energy < 0.04 ? 0.5 : 0.92);
+    return false;
+  }
+
   function stepMusicCanvasFrames(dtSec, speedTarget) {
     if (!canvasPlayer.active || !canvasPlayer.decoded || !canvasPlayer.decoded.frames.length) return;
     canvasPlayer.speedSmooth += (speedTarget - canvasPlayer.speedSmooth) * 0.14;
@@ -863,13 +958,40 @@
   }
   const eqSpans = musicPill ? Array.from(musicPill.querySelectorAll(".eq-bars span")) : [];
 
-  window.__fanAudioMeter = (level, bass, beat, b0, b1, b2) => {
+  window.__fanAudioMeter = (level, bass, beat, phase, bpm, conf, b0, b1, b2) => {
     const now = performance.now();
     life.audioLive = true;
     life.audioSeenAt = now;
     life.audioLevel = Math.min(1, Math.max(0, Number(level) || 0));
     life.audioBass = Math.min(1, Math.max(0, Number(bass) || 0));
     life.audioBeat = Math.min(1, Math.max(0, Number(beat) || 0));
+    const liveBpm = Number(bpm);
+    const liveConf = Math.min(1, Math.max(0, Number(conf) || 0));
+    life.audioConfidence = liveConf;
+
+    if (Number.isFinite(liveBpm) && liveBpm >= 65 && liveBpm <= 185) {
+      life.audioBpm = liveBpm;
+      const targetMs = 60000 / liveBpm;
+      life.liveBeatMs = life.liveBeatMs * 0.78 + targetMs * 0.22;
+    }
+
+    // Track Swift's BTrack predictive beatPhase continuously via circular shortest-path pull (zero stutter!)
+    const swiftPhase = Number(phase);
+    if (Number.isFinite(swiftPhase) && swiftPhase >= 0 && swiftPhase < 1) {
+      let diff = swiftPhase - life.beatPhase;
+      if (diff > 0.5) diff -= 1.0;
+      if (diff < -0.5) diff += 1.0;
+      const pull = liveConf >= 0.25 ? 0.28 : 0.16;
+      const nextP = life.beatPhase + diff * pull;
+      if (nextP >= 1.0) {
+        life.beatCount += 1;
+        life.beatPhase = nextP - 1.0;
+      } else if (nextP < 0.0) {
+        life.beatPhase = nextP + 1.0;
+      } else {
+        life.beatPhase = nextP;
+      }
+    }
 
     if (!document.body.classList.contains("audio-live")) {
       document.body.classList.add("audio-live");
@@ -885,17 +1007,14 @@
     const grooveScale = Number(state.settings?.musicGrooveIntensity ?? 1.0);
     if (!state.music?.playing || grooveScale <= 0.01 || life.dragging || state.wiggleActive) return;
 
-    // Real bass kick -> smooth downbeat spring bounce + brief frame-speed kick!
-    if (life.audioBeat >= 0.44 && now - life.lastBeatImpulseAt >= 460) {
+    // Clean predicted/onset downbeat marker for choreography swaps & restrained bass breath
+    const minBeatGapMs = Math.max(280, Math.min(480, life.liveBeatMs * 0.65));
+    if (life.audioBeat >= 0.30 && now - life.lastBeatImpulseAt >= minBeatGapMs) {
+      life.lastBeatHitAt = now;
       life.lastBeatImpulseAt = now;
       life.musicPendingBeat = true;
-      canvasPlayer.beatBoostUntil = now + 150;
-      const punch = life.audioBeat * Math.min(1.25, grooveScale);
-      const sideDamp = isSideWallMode() ? 0.5 : 1.0;
-      phys.y.impulse((-22 - 34 * punch) * sideDamp);
-      phys.sx.val = Math.min(1.11, phys.sx.val + 0.045 * punch * sideDamp);
-      phys.sy.val = Math.max(0.90, phys.sy.val - 0.035 * punch * sideDamp);
-      phys.rot.impulse((Math.sin(life.audioSwayPhase) >= 0 ? 1 : -1) * 18 * punch * sideDamp);
+      const strength = Math.min(0.82, 0.30 + life.audioBeat * 0.45);
+      life.beatEnv = Math.max(life.beatEnv, strength);
     }
 
     // Chorus / heavy beat drop -> music/fire particle burst!
@@ -1187,6 +1306,9 @@
     if (now < life.peekabooUntil) {
       // Double-click peekaboo dive behind the horizon!
       targetDuckY = 86;
+    } else if (sensors.enabled && sensors.lidAngle != null && sensors.lidAngle < 78 && !sideMode && !life.dragging) {
+      // Smooth continuous lid-angle peek: gently ducks down as MacBook lid closes!
+      targetDuckY = Math.min(76, Math.max(0, (78 - sensors.lidAngle) * 1.45));
     } else if (autoTuck) {
       const isUrgent =
         life.isHovered ||
@@ -1340,66 +1462,92 @@
       const g = grooveScale * wallDamp;
 
       if (hasLiveAudio) {
-        const targetEnergy = Math.min(1, life.audioLevel * 0.60 + life.audioBass * 0.55);
+        const targetEnergy = Math.min(1, life.audioLevel * 0.54 + life.audioBass * 0.56);
         const riseAlpha = targetEnergy > life.audioEnergySmooth ? 0.16 : 0.06;
         life.audioEnergySmooth += (targetEnergy - life.audioEnergySmooth) * riseAlpha;
         const e = life.audioEnergySmooth;
         const bass = life.audioBass;
 
-        // Smooth, relaxed musical sway (never double-time jittery!)
-        life.audioSwayPhase += dt * (1.35 + e * 1.95);
-        const swayWave = Math.sin(life.audioSwayPhase);
-        const bounceWave = Math.abs(Math.sin(life.audioSwayPhase));
+        // Advance continuous 60/120fps beat clock smoothly between 45Hz Swift BTrack updates
+        const beatPeriodMs = Math.max(330, Math.min(880, life.liveBeatMs || 500));
+        const prevPhase = life.beatPhase;
+        life.beatPhase += (dt * 1000) / beatPeriodMs;
+        if (life.beatPhase >= 1.0) {
+          life.beatPhase -= Math.floor(life.beatPhase);
+          life.beatCount += 1;
+        }
+        life.beatEnv *= Math.exp(-dt * 7.5);
 
-        // 0.15 quiet verse -> gentle ±2.2°; 0.5 mid -> ±4.8°; 0.85+ chorus -> smooth ±7.5° + crisp bob!
-        const rotAmp = (1.3 + e * 6.0 + bass * 1.4) * g * swayTierMult;
-        const yAmp = (0.6 + e * 4.4 + bass * 2.2) * g * bounceTierMult;
-        animRot += swayWave * rotAmp;
-        animY -= Math.min(7.5, bounceWave * yAmp);
-        animSx += (e * 0.025 + bass * 0.018) * (1 - bounceWave) * g;
-        animSy += (e * 0.028 + bass * 0.02) * (bounceWave - 0.35) * g;
+        // PRIMARY BEAT SYNC (gif-to-the-beat): lock dance GIF frames directly to BTrack beat phase!
+        const isDanceGif = renderMusicCanvasFrame(dt, life.beatCount, life.beatPhase, e);
 
-        // Real bass-driven glow aura on sprite
-        const glowVal = Math.max(0, Math.min(1, (e - 0.25) * 1.15 + bass * 0.35));
+        // SECONDARY POLISH (Wallpaper Engine style):
+        // - If GIF already dances (fan_26/28/50/18/19), keep container motion ULTRA-RESTRAINED so
+        //   it NEVER double-shakes! Only subtle bass breath + micro-tilt + aura glow!
+        // - If calm portrait GIF (fan_38/48/35), give it silky low-frequency sway & gentle on-beat nod.
+        const beatPos = life.beatCount + life.beatPhase;
+        const slowSway = Math.sin(Math.PI * 0.5 * beatPos); // 4-beat silky pendulum
+        const beatPulse = Math.max(life.beatEnv * 0.7, Math.exp(-life.beatPhase * 6.5) * e * (0.35 + life.audioConfidence * 0.5));
+
+        if (isDanceGif) {
+          // Restrained Wallpaper-Engine bass polish (lets the GIF's own beat-locked animation shine!)
+          animRot += slowSway * (0.45 + e * 1.15) * g * swayTierMult;
+          animY += Math.min(1.8, beatPulse * (0.6 + bass * 1.1) * g * bounceTierMult);
+          const scalePulse = (bass * 0.014 + beatPulse * 0.012) * g;
+          animSx += scalePulse;
+          animSy -= scalePulse * 0.75;
+        } else {
+          // Calm portrait GIF: gentle, musical 4-beat sway + crisp subtle nod
+          animRot += slowSway * (0.9 + e * 2.4 + bass * 0.6) * g * swayTierMult;
+          animY += Math.min(3.4, beatPulse * (1.2 + e * 1.8 + bass * 0.7) * g * bounceTierMult);
+          const scalePulse = (bass * 0.016 + beatPulse * 0.014) * g;
+          animSx += scalePulse;
+          animSy -= scalePulse * 0.8;
+        }
+
+        // Clean bass-driven ambient glow aura
+        const glowVal = Math.max(0, Math.min(1, (bass - 0.16) * 0.95 + beatPulse * 0.35));
         document.documentElement.style.setProperty("--audio-glow", glowVal.toFixed(2));
 
-        // Real audio-driven GIF frame speed (0.25x silence -> 0.45x calm verse -> 0.72x groove -> 1.15x chorus + beat snap!)
-        const beatBoost = now < canvasPlayer.beatBoostUntil ? 0.26 : 0;
-        const targetFrameSpeed = e < 0.04 ? 0.24 : (0.34 + e * 0.76 + beatBoost);
-        stepMusicCanvasFrames(dt, targetFrameSpeed);
-
-        // Beat-aligned choreography step (uses real audio beat onset or bounce trough so swaps NEVER cut mid-beat!)
-        const onBeat = life.musicPendingBeat || bounceWave < 0.12;
+        // Beat-aligned choreography phrase step
+        const onBeat = life.musicPendingBeat || (prevPhase > 0.88 && life.beatPhase < 0.12);
         life.musicPendingBeat = false;
         stepMusicChoreography(now, e, onBeat, sideMode, drunkTier);
       } else {
-        // Fallback when audio tap is unavailable (smooth half-time musical groove)
+        // Fallback when CoreAudio tap isn't active: gif-to-the-beat locked to track BPM!
         if (document.body.classList.contains("audio-live")) {
           document.body.classList.remove("audio-live");
         }
-        const bpm = Math.min(160, Math.max(60, Number(state.music.bpm || 114)));
-        const beatFreq = (bpm / 60) * Math.PI;
-        const phaseLag = drunkTier === "drunk" ? 0.35 : drunkTier === "lifewater" ? 0.65 : 0;
-        const swayWave = Math.sin(t * beatFreq * 0.28 - phaseLag);
-        const bounce = Math.abs(Math.sin(t * beatFreq * 0.55 - phaseLag * 0.5));
-        const vibeMult = state.music.vibe === "rock" ? 1.2 : state.music.vibe === "emo" ? 0.5 : state.music.vibe === "chill" ? 0.72 : 0.95;
-        animY -= bounce * 3.8 * g * bounceTierMult * vibeMult;
-        animRot += swayWave * 5.0 * g * swayTierMult * vibeMult;
-        animSx += (1 - bounce) * 0.02 * g * vibeMult;
-        animSy += (bounce - 0.45) * 0.024 * g * vibeMult;
-        document.documentElement.style.setProperty("--audio-glow", (0.2 + bounce * 0.28).toFixed(2));
+        const bpm = Math.min(168, Math.max(60, Number(state.music.bpm || 114)));
+        const beatMs = 60000 / bpm;
+        const beatPos = (t * 1000) / beatMs;
+        const beatCount = Math.floor(beatPos);
+        const beatFrac = beatPos - beatCount;
+        const vibeMult = state.music.vibe === "rock" ? 1.1 : state.music.vibe === "emo" ? 0.45 : state.music.vibe === "chill" ? 0.68 : 0.9;
 
-        // BPM-scaled relaxed GIF frame speed even in fallback mode (slows frantic 500ms GIFs to true tempo!)
-        const fallbackSpeed = Math.max(0.42, Math.min(0.90, (bpm / 155) * (state.music.vibe === "rock" ? 1.05 : state.music.vibe === "emo" ? 0.68 : 0.85)));
-        stepMusicCanvasFrames(dt, fallbackSpeed);
+        const isDanceGif = renderMusicCanvasFrame(dt, beatCount, beatFrac, 0.65);
+        const slowSway = Math.sin(Math.PI * 0.5 * beatPos);
+        const downbeatPulse = Math.exp(-beatFrac * 6.5) * vibeMult;
 
-        // Smooth musical phrase arc even in fallback mode
+        if (isDanceGif) {
+          animRot += slowSway * 1.2 * g * swayTierMult * vibeMult;
+          animY += downbeatPulse * 1.4 * g * bounceTierMult;
+          animSx += downbeatPulse * 0.016 * g;
+          animSy -= downbeatPulse * 0.012 * g;
+        } else {
+          animRot += slowSway * 2.8 * g * swayTierMult * vibeMult;
+          animY += downbeatPulse * 2.6 * g * bounceTierMult;
+          animSx += downbeatPulse * 0.018 * g;
+          animSy -= downbeatPulse * 0.014 * g;
+        }
+        document.documentElement.style.setProperty("--audio-glow", (0.14 + downbeatPulse * 0.28).toFixed(2));
+
         const synthEnergy = state.music.vibe === "rock"
           ? (0.56 + 0.2 * Math.sin(t * 0.28))
           : state.music.vibe === "emo"
             ? 0.24
             : (0.42 + 0.2 * Math.sin(t * 0.22));
-        stepMusicChoreography(now, synthEnergy, bounce < 0.10, sideMode, drunkTier);
+        stepMusicChoreography(now, synthEnergy, beatFrac < 0.08, sideMode, drunkTier);
       }
     } else if (life.audioHypeGif || canvasPlayer.active) {
       life.musicStage = "anchor";
@@ -1436,7 +1584,7 @@
       life.nextIdleQuirkAt = now + 20000 + Math.random() * 18000;
     }
 
-    // 5. Dragging Smooth Inertia Tilt (no artificial jitter, natural plushie inertia!)
+    // 5. Dragging Smooth Inertia Tilt & Force Touch Trackpad Squish
     if (life.dragging && state.settings?.dragEffects !== false) {
       phys.sx.target = 0.94 - life.dragStretchY * 0.3;
       phys.sy.target = 1.07 + life.dragStretchY;
@@ -1447,10 +1595,21 @@
       phys.sx.target = 0.98;
       phys.sy.target = 1.02;
       phys.rot.target = 0;
+    } else if (sensors.enabled && sensors.forcePressure > 0.03) {
+      const p = Math.min(1, sensors.forcePressure + (sensors.forceStage >= 2 ? 0.32 : 0));
+      phys.sx.target = 1 + p * 0.28;
+      phys.sy.target = 1 - p * 0.25;
+      phys.rot.target = gazeTilt * 0.4;
     } else {
       phys.sx.target = 1;
       phys.sy.target = 1;
       phys.rot.target = gazeTilt;
+    }
+
+    // Periodic sweat / heat particles when Mac is physically overheating
+    if (sensors.enabled && sensors.isOverheating && !life.isTucked && now >= sensors.nextHeatParticleAt) {
+      sensors.nextHeatParticleAt = now + 4800 + Math.random() * 2500;
+      spawnParticles(["💦", "🔥"], 1);
     }
 
     // 6. Step Springs & Apply Strictly Grounded Transforms!
@@ -1728,6 +1887,7 @@
   window.__fanDragStart = () => {
     hideHudNow();
     life.dragging = true;
+    life.slidOnBar = false;
     life.dragStartPatrolX = life.patrolX;
     document.body.classList.add("is-dragging");
     if (state.settings?.dragEffects !== false) {
@@ -1763,9 +1923,13 @@
     const maxLeft = maxPatrolLeftPx();
     const base = typeof life.dragStartPatrolX === "number" ? life.dragStartPatrolX : life.patrolX;
     const next = Math.min(0, Math.max(-maxLeft, base + dx));
+    life.slidOnBar = true;
     life.patrolX = next;
     life.patrolTargetX = next;
     life.patrolState = "rest";
+    if (maxLeft > 4) {
+      life.preferredXRatio = Math.min(1, Math.max(0, 1 - (-next / maxLeft)));
+    }
     if (Math.abs(dx) > 4) {
       phys.facing.target = dx < 0 ? 1 : -1;
     }
@@ -1773,6 +1937,7 @@
 
   window.__fanSnapRatio = (ratio) => {
     const r = Math.min(1, Math.max(0, Number(ratio)));
+    life.preferredXRatio = r;
     const apply = () => {
       const maxLeft = maxPatrolLeftPx();
       const target = -Math.round((1 - r) * maxLeft);
@@ -1799,6 +1964,29 @@
     reportHitRects(true);
   };
 
+  window.__fanSensorUpdate = (snap) => {
+    if (!snap) return;
+    if (typeof snap.enabled === "boolean") sensors.enabled = snap.enabled;
+    sensors.lidAngle = typeof snap.lidAngle === "number" ? snap.lidAngle : null;
+    sensors.brightness = typeof snap.brightness === "number" ? snap.brightness : null;
+    sensors.thermalState = String(snap.thermalState || "nominal");
+    sensors.batteryTempC = typeof snap.batteryTempC === "number" ? snap.batteryTempC : null;
+    sensors.isDimAmbient = Boolean(snap.enabled && snap.isDimAmbient);
+    sensors.isOverheating = Boolean(snap.enabled && snap.isOverheating);
+    document.body.classList.toggle("sensor-dim-ambient", sensors.isDimAmbient);
+    document.body.classList.toggle("sensor-overheat", sensors.isOverheating);
+  };
+
+  window.__fanForcePressure = (pressure, stage) => {
+    const prevStage = sensors.forceStage;
+    sensors.forcePressure = Math.max(0, Math.min(1, Number(pressure || 0)));
+    sensors.forceStage = Number(stage || 0);
+    if (sensors.forceStage >= 2 && prevStage < 2) {
+      triggerSquash(1.26, 0.76, 30, (Math.random() - 0.5) * 90);
+      spawnParticles(["💫", "💢", "💗"], 6);
+    }
+  };
+
   window.__fanDragVel = (vx, vy) => {
     life.dragging = true;
     if (state.settings?.dragEffects === false) return;
@@ -1816,11 +2004,21 @@
   };
 
   window.__fanDragEnd = () => {
+    const didSlide = Boolean(life.slidOnBar);
+    life.slidOnBar = false;
     life.dragging = false;
     life.dragTiltTarget = 0;
     life.dragStretchY = 0;
     document.body.classList.remove("is-dragging");
     setDragGif(null);
+    if (didSlide && typeof life.preferredXRatio === "number") {
+      const ratio = Math.round(Math.min(1, Math.max(0, life.preferredXRatio)) * 1000) / 1000;
+      fetch("/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ windowXRatio: ratio })
+      }).catch(() => {});
+    }
     if (state.settings?.dragEffects !== false) {
       triggerSquash(1.14, 0.88, -55);
       spawnParticles(["✨"], 2);
@@ -2795,6 +2993,12 @@
   }
 
   window.addEventListener("resize", () => {
+    if (!life.dragging && life.patrolState === "rest" && isWidePatrolMode() && typeof life.preferredXRatio === "number") {
+      const maxLeft = maxPatrolLeftPx();
+      const target = -Math.round((1 - life.preferredXRatio) * maxLeft);
+      life.patrolX = target;
+      life.patrolTargetX = target;
+    }
     syncOverlayPlacement();
     reportHitRects(true);
   });

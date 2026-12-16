@@ -592,6 +592,19 @@
       </div>
       <label class="switch"><input id="dragEffects" type="checkbox" /><span class="slider-toggle"></span></label>
     </div>
+    <div class="row">
+      <div class="row-label">
+        <strong>🎛️ Mac 物理传感联动（零权限）</strong>
+        <small>联动屏幕开合角缩头偷看、亮度暗夜微光、机身发烫冒汗、触控板 Force Touch 按扁</small>
+      </div>
+      <label class="switch"><input id="physicalSensorsEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+    </div>
+    <div id="sensor-telemetry-chips" class="habit-chips" style="margin-top:4px;margin-bottom:4px;">
+      <span class="habit-chip" id="sens-lid">📐 开合角：检测中</span>
+      <span class="habit-chip" id="sens-bright">☀️ 亮度：检测中</span>
+      <span class="habit-chip" id="sens-therm">🌡️ 热状态：检测中</span>
+      <span class="habit-chip">👆 Force Touch：已就绪</span>
+    </div>
     <div class="row" style="flex-direction:column;align-items:stretch;">
       <div class="row-label">
         <strong>勾选你喜欢的蠕动爬行 GIF（至少选 1 个）</strong>
@@ -872,6 +885,7 @@
       patchSettings({ crawlIntervalSec: v });
     });
     $("dragEffects").addEventListener("change", (e) => patchSettings({ dragEffects: e.target.checked }));
+    $("physicalSensorsEnabled").addEventListener("change", (e) => patchSettings({ physicalSensorsEnabled: e.target.checked }));
     $("musicEnabled").addEventListener("change", (e) => patchSettings({ musicEnabled: e.target.checked }));
     $("musicGrooveIntensity").addEventListener("input", (e) => {
       const v = Number(e.target.value);
@@ -1037,6 +1051,28 @@
         flashSaved();
       }
     });
+
+    window.__fanSensorTelemetry = (snap) => {
+      if (!snap) return;
+      const lidEl = $("sens-lid");
+      const brEl = $("sens-bright");
+      const thEl = $("sens-therm");
+      if (lidEl) {
+        lidEl.textContent = typeof snap.lidAngle === "number"
+          ? `📐 开合角：${Math.round(snap.lidAngle)}°`
+          : "📐 开合角：台式/无传感";
+      }
+      if (brEl) {
+        brEl.textContent = typeof snap.brightness === "number"
+          ? `☀️ 亮度：${Math.round(snap.brightness * 100)}%${snap.isDimAmbient ? " (暗夜微光)" : ""}`
+          : "☀️ 亮度：外接屏/未读到";
+      }
+      if (thEl) {
+        const thZh = { nominal: "凉爽", fair: "微温", serious: "发烫🔥", critical: "滚烫🥵" }[snap.thermalState] || snap.thermalState;
+        const tStr = typeof snap.batteryTempC === "number" ? ` · ${snap.batteryTempC}°C` : "";
+        thEl.textContent = `🌡️ 机身：${thZh}${tStr}`;
+      }
+    };
 
     window.__fanAudioStatus = (st) => {
       const el = $("audio-status");

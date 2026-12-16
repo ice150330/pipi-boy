@@ -22,7 +22,9 @@ swiftc -O \
   -framework CoreGraphics \
   -framework Carbon \
   -framework CoreAudio \
-  -framework AudioToolbox
+  -framework AudioToolbox \
+  -framework Accelerate \
+  -framework IOKit
 
 cat > "$CONTENTS/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
