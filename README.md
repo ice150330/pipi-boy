@@ -97,15 +97,20 @@
 
 **可选手动接入**：
 
+一行命令自动安装 Pi / OMP 扩展，并把 Zsh 与 Git 联动脚本下载到本地（无需 clone 仓库或安装 Bun；源码模式下也可运行 `bun run install:hooks`）：
+
 ```bash
-# Pi / OMP 扩展（自动软链到 ~/.pi 与 ~/.omp）
-bun run install:hooks
+curl -fsSL https://raw.githubusercontent.com/wakaka6/fan-soule/main/integrations/install-integrations.sh | bash
+```
 
+如需启用终端与 Git 联动，再按需执行：
+
+```bash
 # Zsh 命令耗时与报错联动（追加到 ~/.zshrc）
-source /path/to/fan-soule/integrations/shell/fan-soule-zsh.zsh
+source "$HOME/Library/Application Support/FanSoule/integrations/shell/fan-soule-zsh.zsh"
 
-# Git 提交吐槽钩子（复制到目标仓库）
-cp /path/to/fan-soule/integrations/git/post-commit .git/hooks/post-commit
+# Git 提交吐槽钩子（在目标仓库根目录执行）
+cp "$HOME/Library/Application Support/FanSoule/integrations/git/post-commit" .git/hooks/post-commit
 chmod +x .git/hooks/post-commit
 ```
 
