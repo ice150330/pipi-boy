@@ -1,6 +1,6 @@
 # Fan Soule (梵醺儿桌宠) Kitty / Zsh shell hook
 # Add this line to your ~/.zshrc:
-#   source /Users/wkk/code/fun/fan-soule/integrations/shell/fan-soule-zsh.zsh
+#   source /path/to/fan-soule/integrations/shell/fan-soule-zsh.zsh
 
 typeset -g _FAN_SOULE_LAST_CMD=""
 typeset -g _FAN_SOULE_CMD_START=0

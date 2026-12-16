@@ -24,6 +24,10 @@
   <a href="#从源码运行">从源码运行</a>
 </p>
 
+<p align="center">
+  <img src="assets/demo.gif" width="760" alt="Fan Soule 桌面陪伴、写代码联动与音乐摇摆演示" />
+</p>
+
 ---
 
 **Fan Soule** 是以独立游戏《酒鬼女神的酒诡（Femme Soule）》中的酒之恶魔「梵·醺儿」为原型制作的 macOS 桌面陪伴应用。
@@ -115,7 +119,7 @@ chmod +x .git/hooks/post-commit
 需要 macOS 14.2+、Xcode Command Line Tools 与 [Bun](https://bun.sh/)（1.1+）。
 
 ```bash
-git clone <repository-url> fan-soule
+git clone https://github.com/wakaka6/fan-soule.git
 cd fan-soule
 
 # 首次运行会自动编译并启动
