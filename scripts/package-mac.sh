@@ -73,13 +73,13 @@ for icon_file in AppIcon.icns logo.png menubar-icon.png menubar-icon@2x.png; do
   fi
 done
 
-# 5. Re-sign complete standalone bundle (Developer ID / Apple Development if set, otherwise clean ad-hoc)
+# 5. Re-sign complete standalone bundle (Developer ID if set/installed, otherwise clean ad-hoc for open-source distribution)
 SIGN_ID="${FAN_SOULE_SIGN_ID:-}"
 if [[ -z "$SIGN_ID" ]]; then
-  SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application:|Apple Development:/{print $2; exit}' || true)"
+  SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application:/{print $2; exit}' || true)"
 fi
 
-if [[ -n "$SIGN_ID" ]]; then
+if [[ -n "$SIGN_ID" && "$SIGN_ID" != "-" ]]; then
   echo "🔐 Signing standalone bundle with: $SIGN_ID"
   codesign --force --deep --options runtime --identifier dev.wkk.fan-soule --sign "$SIGN_ID" "$APP_DIR"
 else
