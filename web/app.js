@@ -697,7 +697,7 @@
     // NEVER show wiggle GIFs when standing still or when there is no real window/dialog support!
     if (WIGGLE_ONLY_GIFS.has(g) && (life.patrolState !== "crawl" || !canCrawlOnSupport())) {
       if (state.mood === "long_thinking" || state.mood === "thinking" || state.mood === "thinking_deep") {
-        return isSideWallMode() ? "fan_42.gif" : "fan_30.gif";
+        return isSideWallMode() ? "fan_42.gif" : "fan_27.gif";
       }
       return state.bac >= 70 ? "fan_37.gif" : "fan_33.gif";
     }
@@ -1206,12 +1206,12 @@
       state.mood === "petted";
 
     if (canCrawlOnSupport() && !life.dragging) {
-      if (state.mood === "long_thinking") {
+      if (state.mood === "long_thinking" && !life.isHovered && contextMenu.classList.contains("hidden")) {
         life.patrolState = "crawl";
         if (!activeCrawlGif) setCrawlGif(pickWiggleGif());
-        const spd = Math.max(28, Number(state.settings?.crawlSpeed || 48) * 0.75);
+        const spd = Math.max(22, Number(state.settings?.crawlSpeed || 48) * 0.55);
         life.patrolX += life.patrolDir * spd * dt;
-        life.stepPhase += dt * 9;
+        life.stepPhase += dt * 7.2;
         if (life.patrolX < -maxLeft) {
           life.patrolX = -maxLeft;
           life.patrolDir = 1;

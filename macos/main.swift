@@ -9,6 +9,17 @@ import Accelerate
 import IOKit
 import IOKit.hid
 
+final class WindowDragStripView: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            window?.performZoom(nil)
+        } else {
+            window?.performDrag(with: event)
+        }
+    }
+}
+
 struct PhysicalSensorSnapshot {
     var lidAngle: Double? = nil       // degrees 0...180 (nil if no lid sensor)
     var brightness: Double? = nil     // 0.0...1.0 (nil if unavailable)
@@ -1256,9 +1267,56 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         return (mods, UInt32(kc), disp)
     }
 
+    private func sfSymbol(_ name: String, size: CGFloat = 13) -> NSImage? {
+        let cfg = NSImage.SymbolConfiguration(pointSize: size, weight: .regular)
+        guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) else {
+            return nil
+        }
+        img.isTemplate = true
+        return img
+    }
+
+    private func applyNativeKeyEquivalent(to item: NSMenuItem, spec: String) {
+        let parts = spec.split(separator: "+").map { String($0).trimmingCharacters(in: .whitespaces) }
+        guard let keyPart = parts.last, !keyPart.isEmpty else {
+            item.keyEquivalent = ""
+            item.keyEquivalentModifierMask = []
+            return
+        }
+        var mask: NSEvent.ModifierFlags = []
+        for mod in parts.dropLast() {
+            switch mod.lowercased() {
+            case "cmd", "command": mask.insert(.command)
+            case "shift": mask.insert(.shift)
+            case "opt", "option", "alt": mask.insert(.option)
+            case "ctrl", "control": mask.insert(.control)
+            default: break
+            }
+        }
+        guard !mask.isEmpty else {
+            item.keyEquivalent = ""
+            item.keyEquivalentModifierMask = []
+            return
+        }
+        let keyLower = keyPart.lowercased()
+        if keyLower == "space" {
+            item.keyEquivalent = " "
+        } else if keyPart.count == 1 {
+            item.keyEquivalent = keyLower
+        } else {
+            item.keyEquivalent = ""
+            item.keyEquivalentModifierMask = []
+            return
+        }
+        item.keyEquivalentModifierMask = mask
+    }
+
     func updateHideMenuTitle() {
-        let suffix = bossHotkeyDisplay.isEmpty ? "" : "（\(bossHotkeyDisplay)）"
-        toggleHideItem?.title = (isHiddenPet ? "👀 显示梵醺儿" : "🙈 暂时隐藏梵醺儿") + suffix
+        toggleHideItem?.title = isHiddenPet ? "显示梵醺儿" : "隐藏梵醺儿"
+        toggleHideItem?.image = sfSymbol(isHiddenPet ? "eye" : "eye.slash")
+        if let item = toggleHideItem {
+            applyNativeKeyEquivalent(to: item, spec: bossHotkeySpec)
+        }
     }
 
     func applyBossHotkey(_ spec: String) {
@@ -1460,10 +1518,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func buildTimerSubmenu() -> NSMenu {
         let sub = NSMenu()
         let presets: [(String, Int, String)] = [
-            ("🍜 3 分钟（泡面）", 180, "泡面好了"),
-            ("☕ 10 分钟（小休）", 600, "小休结束"),
-            ("🍅 25 分钟（番茄钟）", 1500, "番茄钟"),
-            ("⏰ 45 分钟（专注）", 2700, "专注时间")
+            ("3 分钟 · 泡面", 180, "泡面好了"),
+            ("10 分钟 · 小休", 600, "小休结束"),
+            ("25 分钟 · 番茄钟", 1500, "番茄钟"),
+            ("45 分钟 · 专注", 2700, "专注时间")
         ]
         for (title, sec, label) in presets {
             let item = NSMenuItem(title: title, action: #selector(actionStartPresetTimer(_:)), keyEquivalent: "")
@@ -1472,11 +1530,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             sub.addItem(item)
         }
         sub.addItem(.separator())
-        let custom = NSMenuItem(title: "✏️ 自定义倒计时…", action: #selector(actionCustomTimer), keyEquivalent: "")
+        let custom = NSMenuItem(title: "自定义倒计时…", action: #selector(actionCustomTimer), keyEquivalent: "")
         custom.target = self
+        custom.image = sfSymbol("slider.horizontal.3")
         sub.addItem(custom)
-        let cancel = NSMenuItem(title: "🛑 取消当前倒计时", action: #selector(actionCancelTimer), keyEquivalent: "")
+        let cancel = NSMenuItem(title: "取消当前倒计时", action: #selector(actionCancelTimer), keyEquivalent: "")
         cancel.target = self
+        cancel.image = sfSymbol("xmark.circle")
         sub.addItem(cancel)
         return sub
     }
@@ -1489,44 +1549,55 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func setupMenuBar() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.title = "🍷"
-            button.toolTip = "梵醺儿桌宠 (Fan Soule)"
+            if let icon = sfSymbol("wineglass.fill", size: 14) {
+                button.image = icon
+                button.title = ""
+            } else {
+                button.title = "🍷"
+            }
+            button.toolTip = "梵醺儿 (Fan Soule)"
         }
 
         let menu = NSMenu()
-        let titleItem = NSMenuItem(title: "梵醺儿 · Vibe Coding 桌宠", action: nil, keyEquivalent: "")
+        let titleItem = NSMenuItem(title: "梵醺儿", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         menu.addItem(titleItem)
         menu.addItem(.separator())
 
-        // Anchor mode items
+        // Anchor mode submenu
+        let modeSubmenu = NSMenu()
         let modeConfigs: [(AnchorMode, String)] = [
-            (.focused, "🎯 跟随聚焦对话框（爬上蠕动）"),
-            (.kitty, "🍺 仅贴 Kitty 酒桌"),
-            (.edgeRight, "🧱 屏幕右边缘横向探头"),
-            (.dockBottom, "⚓ 桌面底部 Dock 上沿"),
-            (.free, "🪽 自由小酒台（可任意拖拽）")
+            (.focused, "跟随聚焦窗口"),
+            (.kitty, "仅贴 Kitty 窗口"),
+            (.edgeRight, "屏幕右侧边缘"),
+            (.dockBottom, "屏幕底部 Dock 上沿"),
+            (.free, "自由拖拽")
         ]
         for (mode, label) in modeConfigs {
             let item = NSMenuItem(title: label, action: #selector(selectMode(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = mode.rawValue
             item.state = (mode == anchorMode) ? .on : .off
-            menu.addItem(item)
+            modeSubmenu.addItem(item)
             modeItems[mode] = item
         }
+        let modeMenuItem = NSMenuItem(title: "停靠模式", action: nil, keyEquivalent: "")
+        modeMenuItem.image = sfSymbol("macwindow")
+        modeMenuItem.submenu = modeSubmenu
+        menu.addItem(modeMenuItem)
 
-        // In-window position submenu (top / bottom / right wall + horizontal quick snap)
-        let edgeMenuItem = NSMenuItem(title: "📐 窗口内位置", action: nil, keyEquivalent: "")
+        // In-window position submenu
+        let edgeMenuItem = NSMenuItem(title: "窗口内位置", action: nil, keyEquivalent: "")
+        edgeMenuItem.image = sfSymbol("rectangle.inset.filled")
         edgeMenuItem.submenu = buildWindowEdgeSubmenu(trackItems: true)
         menu.addItem(edgeMenuItem)
 
         // Fullscreen policy submenu
         let fsSubmenu = NSMenu()
         let fsConfigs: [(FullscreenPolicy, String)] = [
-            (.bottomPeek, "👀 屏幕底边缩头探头（推荐·零穿帮）"),
-            (.sidePeek, "🧱 屏幕右侧 90° 横向贴墙探头"),
-            (.hide, "🫥 全屏自动隐身（退出全屏自动回来）")
+            (.bottomPeek, "底边缩头探头"),
+            (.sidePeek, "右侧横向探头"),
+            (.hide, "自动隐藏")
         ]
         for (policy, label) in fsConfigs {
             let item = NSMenuItem(title: label, action: #selector(selectFullscreenPolicy(_:)), keyEquivalent: "")
@@ -1536,68 +1607,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             fsSubmenu.addItem(item)
             fullscreenItems[policy] = item
         }
-        let fsMenuItem = NSMenuItem(title: "🖥️ 全屏时行为", action: nil, keyEquivalent: "")
+        let fsMenuItem = NSMenuItem(title: "全屏时", action: nil, keyEquivalent: "")
+        fsMenuItem.image = sfSymbol("arrow.up.left.and.arrow.down.right")
         fsMenuItem.submenu = fsSubmenu
         menu.addItem(fsMenuItem)
-
-        menu.addItem(.separator())
-
-        // Quick actions
-        let cocktailMenuItem = NSMenuItem(title: "🍸 万魔殿特调酒单", action: nil, keyEquivalent: "")
-        cocktailMenuItem.submenu = buildCocktailSubmenu()
-        menu.addItem(cocktailMenuItem)
-
-        let galleryItem = NSMenuItem(title: "🖼️ 63张表情图鉴 & 成就", action: #selector(openGalleryWindow), keyEquivalent: "")
-        galleryItem.target = self
-        menu.addItem(galleryItem)
-
-        let drinkItem = NSMenuItem(title: "🍷 快速倒一杯 (+8%)", action: #selector(actionDrink), keyEquivalent: "")
-        drinkItem.target = self
-        menu.addItem(drinkItem)
-
-        let ethItem = NSMenuItem(title: "🧪 灌生命之水 (99.5%)", action: #selector(actionEthanol), keyEquivalent: "")
-        ethItem.target = self
-        menu.addItem(ethItem)
-
-        let wiggleItem = NSMenuItem(title: "🐛 触发防久坐边缘蠕动", action: #selector(actionWiggle), keyEquivalent: "")
-        wiggleItem.target = self
-        menu.addItem(wiggleItem)
-
-        let danceItem = NSMenuItem(title: "📺 看梵醺儿跳舞 (小电视)", action: #selector(actionDanceTv), keyEquivalent: "")
-        danceItem.target = self
-        menu.addItem(danceItem)
-
-        let timerMenuItem = NSMenuItem(title: "⏱ 气泡倒计时", action: nil, keyEquivalent: "")
-        timerMenuItem.submenu = buildTimerSubmenu()
-        menu.addItem(timerMenuItem)
-
-        let receiptItem = NSMenuItem(title: "📜 今日酒馆收工账单", action: #selector(openReceiptWindow), keyEquivalent: "")
-        receiptItem.target = self
-        menu.addItem(receiptItem)
-
-        let soberItem = NSMenuItem(title: "💧 喝水醒酒（重置酒精/久坐）", action: #selector(actionSober), keyEquivalent: "")
-        soberItem.target = self
-        menu.addItem(soberItem)
-
-        let musicItem = NSMenuItem(title: "🎵 切换音乐联动（开/关）", action: #selector(actionMusicToggle), keyEquivalent: "")
-        musicItem.target = self
-        menu.addItem(musicItem)
-
-        let stealth = NSMenuItem(title: "🛡️ 录屏/共享屏幕自动隐身（防社死）", action: #selector(toggleScreenShareStealth), keyEquivalent: "")
-        stealth.target = self
-        stealth.state = hideFromScreenShare ? .on : .off
-        menu.addItem(stealth)
-        stealthItem = stealth
-
-        let axItem = NSMenuItem(title: "🔓 授权辅助功能（精准爬上输入框）", action: #selector(actionRequestAX), keyEquivalent: "")
-        axItem.target = self
-        menu.addItem(axItem)
-
-        let settingsItem = NSMenuItem(title: "⚙️ 偏好设置…", action: #selector(openSettingsWindow), keyEquivalent: ",")
-        settingsItem.target = self
-        menu.addItem(settingsItem)
-
-        menu.addItem(.separator())
 
         // Scale submenu
         let scaleSubmenu = NSMenu()
@@ -1609,18 +1622,93 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             scaleSubmenu.addItem(item)
             scaleItems[sc] = item
         }
-        let scaleMenuItem = NSMenuItem(title: "📐 缩放大小", action: nil, keyEquivalent: "")
+        let scaleMenuItem = NSMenuItem(title: "缩放比例", action: nil, keyEquivalent: "")
+        scaleMenuItem.image = sfSymbol("arrow.up.left.and.down.right.magnifyingglass")
         scaleMenuItem.submenu = scaleSubmenu
         menu.addItem(scaleMenuItem)
 
-        let hideItem = NSMenuItem(title: "🙈 暂时隐藏梵醺儿（⇧⌘.）", action: #selector(toggleHide), keyEquivalent: ".")
+        menu.addItem(.separator())
+
+        // Bar & Interactions
+        let cocktailMenuItem = NSMenuItem(title: "特调酒单", action: nil, keyEquivalent: "")
+        cocktailMenuItem.image = sfSymbol("wineglass")
+        cocktailMenuItem.submenu = buildCocktailSubmenu()
+        menu.addItem(cocktailMenuItem)
+
+        let drinkItem = NSMenuItem(title: "倒一杯", action: #selector(actionDrink), keyEquivalent: "")
+        drinkItem.target = self
+        drinkItem.image = sfSymbol("wineglass.fill")
+        menu.addItem(drinkItem)
+
+        let soberItem = NSMenuItem(title: "喝水醒酒", action: #selector(actionSober), keyEquivalent: "")
+        soberItem.target = self
+        soberItem.image = sfSymbol("drop")
+        menu.addItem(soberItem)
+
+        let wiggleItem = NSMenuItem(title: "防久坐蠕动", action: #selector(actionWiggle), keyEquivalent: "")
+        wiggleItem.target = self
+        wiggleItem.image = sfSymbol("figure.walk")
+        menu.addItem(wiggleItem)
+
+        let danceItem = NSMenuItem(title: "小电视跳舞", action: #selector(actionDanceTv), keyEquivalent: "")
+        danceItem.target = self
+        danceItem.image = sfSymbol("tv")
+        menu.addItem(danceItem)
+
+        menu.addItem(.separator())
+
+        // Collection, Timer, Music
+        let galleryItem = NSMenuItem(title: "表情图鉴与成就", action: #selector(openGalleryWindow), keyEquivalent: "")
+        galleryItem.target = self
+        galleryItem.image = sfSymbol("photo.on.rectangle.angled")
+        menu.addItem(galleryItem)
+
+        let receiptItem = NSMenuItem(title: "今日收工账单", action: #selector(openReceiptWindow), keyEquivalent: "")
+        receiptItem.target = self
+        receiptItem.image = sfSymbol("doc.text")
+        menu.addItem(receiptItem)
+
+        let timerMenuItem = NSMenuItem(title: "倒计时", action: nil, keyEquivalent: "")
+        timerMenuItem.image = sfSymbol("timer")
+        timerMenuItem.submenu = buildTimerSubmenu()
+        menu.addItem(timerMenuItem)
+
+        let musicItem = NSMenuItem(title: "切换音乐联动", action: #selector(actionMusicToggle), keyEquivalent: "")
+        musicItem.target = self
+        musicItem.image = sfSymbol("music.note")
+        menu.addItem(musicItem)
+
+        menu.addItem(.separator())
+
+        // Privacy & Preferences
+        let stealth = NSMenuItem(title: "共享屏幕时隐藏", action: #selector(toggleScreenShareStealth), keyEquivalent: "")
+        stealth.target = self
+        stealth.state = hideFromScreenShare ? .on : .off
+        menu.addItem(stealth)
+        stealthItem = stealth
+
+        let axItem = NSMenuItem(title: "辅助功能权限…", action: #selector(actionRequestAX), keyEquivalent: "")
+        axItem.target = self
+        axItem.image = sfSymbol("hand.raised")
+        menu.addItem(axItem)
+
+        let settingsItem = NSMenuItem(title: "设置…", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        settingsItem.target = self
+        settingsItem.image = sfSymbol("gearshape")
+        menu.addItem(settingsItem)
+
+        menu.addItem(.separator())
+
+        let hideItem = NSMenuItem(title: "隐藏梵醺儿", action: #selector(toggleHide), keyEquivalent: ".")
         hideItem.keyEquivalentModifierMask = [.command, .shift]
+        hideItem.image = sfSymbol("eye.slash")
         hideItem.target = self
         menu.addItem(hideItem)
         toggleHideItem = hideItem
 
-        let reloadItem = NSMenuItem(title: "🔄 重新加载界面", action: #selector(reloadUI), keyEquivalent: "")
+        let reloadItem = NSMenuItem(title: "重新加载界面", action: #selector(reloadUI), keyEquivalent: "")
         reloadItem.target = self
+        reloadItem.image = sfSymbol("arrow.clockwise")
         menu.addItem(reloadItem)
 
         menu.addItem(.separator())
@@ -1762,6 +1850,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
         case "openSettings":
             self.openSettingsWindow()
+        case "startWindowDrag":
+            if let win = self.settingsWindow, let ev = NSApp.currentEvent {
+                win.performDrag(with: ev)
+            }
         case "openReceipt":
             self.openReceiptWindow()
         case "openRoulette":
@@ -3181,10 +3273,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func buildWindowEdgeSubmenu(trackItems: Bool) -> NSMenu {
         let sub = NSMenu()
         let edgeList: [(WindowEdge, String)] = [
-            (.auto, "✨ 自动（顶沿优先，满屏转底沿）"),
-            (.top, "⬆️ 窗口顶沿（左右可拖）"),
-            (.bottom, "⬇️ 窗口底沿（不挡标题栏/标签页）"),
-            (.right, "➡️ 窗口右侧边探头（上下可拖）")
+            (.auto, "自动"),
+            (.top, "窗口顶沿"),
+            (.bottom, "窗口底沿"),
+            (.right, "窗口右侧")
         ]
         for (edge, label) in edgeList {
             let item = NSMenuItem(title: label, action: #selector(selectWindowEdge(_:)), keyEquivalent: "")
@@ -3197,15 +3289,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
         }
         sub.addItem(.separator())
-        let hPos: [(Double, String)] = [
-            (0.05, "⬅️ 水平位置：靠左"),
-            (0.50, "↔️ 水平位置：居中"),
-            (0.95, "➡️ 水平位置：靠右")
+        let hPos: [(Double, String, String)] = [
+            (0.05, "水平靠左", "align.horizontal.left"),
+            (0.50, "水平居中", "align.horizontal.center"),
+            (0.95, "水平靠右", "align.horizontal.right")
         ]
-        for (ratio, label) in hPos {
+        for (ratio, label, sym) in hPos {
             let item = NSMenuItem(title: label, action: #selector(selectWindowXRatio(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = ratio
+            item.image = sfSymbol(sym)
             sub.addItem(item)
         }
         return sub
@@ -3256,18 +3349,28 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             return
         }
 
-        let rect = NSRect(x: 0, y: 0, width: 560, height: 670)
+        let rect = NSRect(x: 0, y: 0, width: 780, height: 580)
         let win = NSWindow(
             contentRect: rect,
-            styleMask: [.titled, .closable, .miniaturizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        win.title = "🍷 梵醺儿 · 偏好设置"
+        win.title = "设置"
+        win.titlebarAppearsTransparent = true
+        win.titleVisibility = .hidden
+        win.isMovableByWindowBackground = true
+        win.minSize = NSSize(width: 680, height: 500)
         win.isReleasedWhenClosed = false
-        win.appearance = NSAppearance(named: .darkAqua)
-        win.backgroundColor = NSColor(red: 0.11, green: 0.09, blue: 0.16, alpha: 1.0)
+        win.appearance = nil
+        win.backgroundColor = .clear
         win.center()
+
+        let fx = NSVisualEffectView(frame: rect)
+        fx.material = .sidebar
+        fx.blendingMode = .behindWindow
+        fx.state = .followsWindowActiveState
+        fx.autoresizingMask = [.width, .height]
 
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "fanBridge")
@@ -3280,7 +3383,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         req.cachePolicy = .reloadIgnoringLocalCacheData
         wv.load(req)
 
-        win.contentView = wv
+        fx.addSubview(wv)
+
+        // Native transparent titlebar drag strip above WKWebView (leaves traffic lights at x: 0..76 clear)
+        let dragStrip = WindowDragStripView(frame: NSRect(x: 76, y: rect.height - 46, width: rect.width - 76, height: 46))
+        dragStrip.autoresizingMask = [.width, .minYMargin]
+        fx.addSubview(dragStrip)
+
+        win.contentView = fx
         settingsWindow = win
         settingsWebView = wv
 
@@ -3376,87 +3486,98 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func showNativeContextMenu() {
         let menu = NSMenu(title: "梵醺儿")
 
-        func addItem(_ title: String, _ action: Selector, obj: Any? = nil, checked: Bool = false) -> NSMenuItem {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        func addItem(
+            _ title: String,
+            _ action: Selector,
+            symbol: String? = nil,
+            obj: Any? = nil,
+            checked: Bool = false,
+            keyEq: String = "",
+            mods: NSEvent.ModifierFlags = []
+        ) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEq)
+            item.keyEquivalentModifierMask = mods
             item.target = self
             item.representedObject = obj
             item.state = checked ? .on : .off
+            if let symbol = symbol {
+                item.image = sfSymbol(symbol)
+            }
             return item
         }
 
-        let chatTitle = chatHotkeyDisplay.isEmpty ? "💬 和醺儿说一句…" : "💬 和醺儿说一句…（\(chatHotkeyDisplay)）"
-        menu.addItem(addItem(chatTitle, #selector(openQuickChat)))
-        menu.addItem(.separator())
+        // Primary quick actions
+        let chatItem = addItem("与醺儿对话…", #selector(openQuickChat), symbol: "bubble.left")
+        applyNativeKeyEquivalent(to: chatItem, spec: chatHotkeySpec)
+        menu.addItem(chatItem)
 
-        let barRoot = NSMenuItem(title: "🍸 万魔殿特调酒单", action: nil, keyEquivalent: "")
+        menu.addItem(addItem("倒一杯", #selector(actionDrink), symbol: "wineglass.fill"))
+
+        let barRoot = NSMenuItem(title: "特调酒单", action: nil, keyEquivalent: "")
+        barRoot.image = sfSymbol("wineglass")
         barRoot.submenu = buildCocktailSubmenu()
         menu.addItem(barRoot)
-        menu.addItem(addItem("🖼️ 63张表情图鉴 & 成就", #selector(openGalleryWindow)))
+
         menu.addItem(.separator())
 
-        menu.addItem(addItem("🍷 快速倒一杯", #selector(actionDrink)))
-        menu.addItem(addItem("💧 喝水醒酒", #selector(actionSober)))
-        menu.addItem(addItem("✨ 让醺儿随口说一句", #selector(actionChatRandom)))
-        menu.addItem(addItem("🐛 触发防久坐蠕动", #selector(actionWiggle)))
-        menu.addItem(.separator())
+        // Consolidated tools & interactions submenu
+        let toolsSub = NSMenu()
+        toolsSub.addItem(addItem("让醺儿说一句", #selector(actionChatRandom), symbol: "sparkles"))
+        toolsSub.addItem(addItem("防久坐蠕动", #selector(actionWiggle), symbol: "figure.walk"))
 
-        let timerRoot = NSMenuItem(title: "⏱ 气泡倒计时", action: nil, keyEquivalent: "")
+        let timerRoot = NSMenuItem(title: "倒计时", action: nil, keyEquivalent: "")
+        timerRoot.image = sfSymbol("timer")
         timerRoot.submenu = buildTimerSubmenu()
-        menu.addItem(timerRoot)
+        toolsSub.addItem(timerRoot)
 
-        menu.addItem(addItem("📜 今日酒馆收工账单", #selector(openReceiptWindow)))
-        menu.addItem(.separator())
-
-        // Music submenu
         let musicSub = NSMenu()
-        musicSub.addItem(addItem("⏯ 播放 / 暂停", #selector(actionMusicPlayPause)))
-        musicSub.addItem(addItem("⏭ 下一首", #selector(actionMusicNext)))
+        musicSub.addItem(addItem("播放 / 暂停", #selector(actionMusicPlayPause), symbol: "playpause"))
+        musicSub.addItem(addItem("下一首", #selector(actionMusicNext), symbol: "forward.end"))
         musicSub.addItem(.separator())
-        musicSub.addItem(addItem("🎵 开关音乐联动", #selector(actionMusicToggle)))
-        let musicRoot = NSMenuItem(title: "🎵 音乐控制", action: nil, keyEquivalent: "")
+        musicSub.addItem(addItem("切换音乐联动", #selector(actionMusicToggle), symbol: "music.note"))
+        let musicRoot = NSMenuItem(title: "音乐", action: nil, keyEquivalent: "")
+        musicRoot.image = sfSymbol("music.note")
         musicRoot.submenu = musicSub
-        menu.addItem(musicRoot)
+        toolsSub.addItem(musicRoot)
 
-        // Anchor mode submenu
-        let modeSub = NSMenu()
+        toolsSub.addItem(.separator())
+        toolsSub.addItem(addItem("表情图鉴与成就", #selector(openGalleryWindow), symbol: "photo.on.rectangle.angled"))
+        toolsSub.addItem(addItem("今日收工账单", #selector(openReceiptWindow), symbol: "doc.text"))
+
+        let toolsRoot = NSMenuItem(title: "互动与工具", action: nil, keyEquivalent: "")
+        toolsRoot.image = sfSymbol("square.grid.2x2")
+        toolsRoot.submenu = toolsSub
+        menu.addItem(toolsRoot)
+
+        // Consolidated placement submenu (anchor mode + in-window position)
+        let placeSub = NSMenu()
         let modeList: [(AnchorMode, String)] = [
-            (.focused, "🎯 跟随聚焦对话框"),
-            (.kitty, "🍺 仅贴 Kitty 酒桌"),
-            (.edgeRight, "🧱 屏幕右边缘探头"),
-            (.dockBottom, "⚓ 桌面底部 Dock 上沿"),
-            (.free, "🪽 自由小酒台")
+            (.focused, "跟随聚焦窗口"),
+            (.kitty, "仅贴 Kitty 窗口"),
+            (.edgeRight, "屏幕右侧边缘"),
+            (.dockBottom, "屏幕底部 Dock 上沿"),
+            (.free, "自由拖拽")
         ]
         for (m, label) in modeList {
-            modeSub.addItem(addItem(label, #selector(selectMode(_:)), obj: m.rawValue, checked: m == anchorMode))
+            placeSub.addItem(addItem(label, #selector(selectMode(_:)), obj: m.rawValue, checked: m == anchorMode))
         }
-        let modeRoot = NSMenuItem(title: "🎯 停靠模式", action: nil, keyEquivalent: "")
-        modeRoot.submenu = modeSub
-        menu.addItem(modeRoot)
-
-        // In-window position submenu
-        let edgeRoot = NSMenuItem(title: "📐 窗口内位置", action: nil, keyEquivalent: "")
+        placeSub.addItem(.separator())
+        let edgeRoot = NSMenuItem(title: "窗口内位置", action: nil, keyEquivalent: "")
+        edgeRoot.image = sfSymbol("rectangle.inset.filled")
         edgeRoot.submenu = buildWindowEdgeSubmenu(trackItems: false)
-        menu.addItem(edgeRoot)
+        placeSub.addItem(edgeRoot)
 
-        // Fullscreen policy submenu
-        let fsSub = NSMenu()
-        let fsList: [(FullscreenPolicy, String)] = [
-            (.bottomPeek, "👀 底边缩头探头"),
-            (.sidePeek, "🧱 右侧 90° 贴墙探头"),
-            (.hide, "🫥 全屏自动隐身")
-        ]
-        for (p, label) in fsList {
-            fsSub.addItem(addItem(label, #selector(selectFullscreenPolicy(_:)), obj: p.rawValue, checked: p == fullscreenPolicy))
-        }
-        let fsRoot = NSMenuItem(title: "🖥️ 全屏行为", action: nil, keyEquivalent: "")
-        fsRoot.submenu = fsSub
-        menu.addItem(fsRoot)
+        let placeRoot = NSMenuItem(title: "位置与停靠", action: nil, keyEquivalent: "")
+        placeRoot.image = sfSymbol("macwindow")
+        placeRoot.submenu = placeSub
+        menu.addItem(placeRoot)
 
         menu.addItem(.separator())
-        menu.addItem(addItem("🛡️ 录屏/共享屏幕隐身", #selector(toggleScreenShareStealth), checked: hideFromScreenShare))
-        menu.addItem(addItem("📓 小酒本 & 偏好设置…", #selector(openSettingsWindow)))
-        let hideLabel = bossHotkeyDisplay.isEmpty ? "🙈 隐藏梵醺儿" : "🙈 隐藏梵醺儿（\(bossHotkeyDisplay)）"
-        menu.addItem(addItem(hideLabel, #selector(toggleHide)))
+
+        menu.addItem(addItem("设置…", #selector(openSettingsWindow), symbol: "gearshape", keyEq: ",", mods: [.command]))
+        let hideItem = addItem(isHiddenPet ? "显示梵醺儿" : "隐藏梵醺儿", #selector(toggleHide), symbol: isHiddenPet ? "eye" : "eye.slash")
+        applyNativeKeyEquivalent(to: hideItem, spec: bossHotkeySpec)
+        menu.addItem(hideItem)
 
         let loc = NSEvent.mouseLocation
         menu.popUp(positioning: nil, at: loc, in: nil)
@@ -3508,11 +3629,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func buildCocktailSubmenu() -> NSMenu {
         let sub = NSMenu()
         let drinks: [(String, String)] = [
-            ("house_wine", "🍷 万魔殿招牌红酒（+8% BAC）"),
-            ("cola_mix", "🥤 禁忌双可乐特调（百事×可口梗图 · +12%）"),
-            ("iced_tea", "🧋 长岛冰红茶（表面冰茶暴击 · +16%）"),
-            ("hell_martini", "🍸 地狱粉红马提尼（病娇微醺 · +11%）"),
-            ("life_water", "🧪 99.5% 生命之水（烈酒暴击 · +38%）")
+            ("house_wine", "万魔殿招牌红酒"),
+            ("cola_mix", "禁忌双可乐特调"),
+            ("iced_tea", "长岛冰红茶"),
+            ("hell_martini", "地狱粉红马提尼"),
+            ("life_water", "99.5% 生命之水")
         ]
         for (cid, label) in drinks {
             let item = NSMenuItem(title: label, action: #selector(actionOrderCocktail(_:)), keyEquivalent: "")
@@ -3521,9 +3642,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             sub.addItem(item)
         }
         sub.addItem(.separator())
-        let sober = NSMenuItem(title: "🧊 冰水醒酒（清水局 · 惹她炸毛）", action: #selector(actionOrderCocktail(_:)), keyEquivalent: "")
+        let sober = NSMenuItem(title: "冰水醒酒", action: #selector(actionOrderCocktail(_:)), keyEquivalent: "")
         sober.target = self
         sober.representedObject = "ice_water"
+        sober.image = sfSymbol("drop")
         sub.addItem(sober)
         return sub
     }

@@ -152,7 +152,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   chatHotkey: "Opt+Shift+Space",
   jumpHotkey: "Cmd+.",
   sedentaryMinutes: Number(config.sedentaryMinutes || 45),
-  longThinkingSeconds: Number(config.longThinkingSeconds || 15),
+  longThinkingSeconds: Number(config.longThinkingSeconds || 45),
   launchAtLogin: false
 };
 
@@ -249,7 +249,7 @@ function saveUserSettings(patch: Partial<UserSettings>): UserSettings {
   next.crawlIntervalSec = Math.min(180, Math.max(10, Number(next.crawlIntervalSec || 45)));
   next.musicGrooveIntensity = Math.min(1.6, Math.max(0, Number(next.musicGrooveIntensity ?? 1.0)));
   next.sedentaryMinutes = Math.min(180, Math.max(5, Number(next.sedentaryMinutes || 45)));
-  next.longThinkingSeconds = Math.min(90, Math.max(5, Number(next.longThinkingSeconds || 15)));
+  next.longThinkingSeconds = Math.min(180, Math.max(10, Number(next.longThinkingSeconds || 45)));
   next.llmEnabled = next.llmEnabled !== false;
   next.llmModel = String(next.llmModel ?? DEFAULT_SETTINGS.llmModel).trim() || DEFAULT_SETTINGS.llmModel;
   next.llmBaseUrl = String(next.llmBaseUrl ?? "").trim();
@@ -1295,6 +1295,8 @@ function shortLabel(raw?: string, fallback = "agent"): string {
   return base.slice(0, 16);
 }
 
+const LONG_THINK_USER_IDLE_SEC = 45;
+
 function computePrimaryMood(): string {
   const now = Date.now();
   if (overrideMood && now < overrideUntil) {
@@ -1307,11 +1309,12 @@ function computePrimaryMood(): string {
   const blocked = live.find((a) => a.status === "blocked");
   if (blocked) return "waiting_approval";
 
-  // Priority 2: working (3-stage desk-chin-rest progression: fan_25 -> fan_27 -> edge wiggle fan_57!)
+  // Priority 2: working (calm desk-chin-rest fan_25 -> fan_27; only crawl on long_thinking when BOTH thinking long AND user has been idle >= 45s!)
   const working = live.find((a) => a.status === "working");
   if (working) {
     const elapsedSec = working.startedWorkingAt ? (now - working.startedWorkingAt) / 1000 : 0;
-    if (elapsedSec >= (userSettings.longThinkingSeconds ?? 15)) {
+    const longThinkSec = userSettings.longThinkingSeconds ?? 45;
+    if (elapsedSec >= longThinkSec && userIdleSec >= LONG_THINK_USER_IDLE_SEC) {
       return "long_thinking";
     }
     if (working.detail && /tool:|bash|edit|write|run/i.test(working.detail)) {
@@ -2155,6 +2158,18 @@ function handleEvent(ev: Record<string, any>) {
         break;
       }
 
+      // React promptly when user resumes input during long_thinking crawl, or crosses idle threshold while AI is thinking
+      if (hasActiveAgent) {
+        const shouldLongCrawl = userIdleSec >= LONG_THINK_USER_IDLE_SEC;
+        if ((currentMood === "long_thinking" && !shouldLongCrawl) || (currentMood !== "long_thinking" && shouldLongCrawl)) {
+          const prevMood = currentMood;
+          refreshMood();
+          if (currentMood !== prevMood) {
+            broadcastSnapshot();
+          }
+        }
+      }
+
       // Drunk-state autonomous micro-behaviors (lifewater self-sober, drunk micro-nap/truth, tipsy toast)
       if (maybeRunDrunkAutonomy(idleSec, hasActiveAgent)) {
         break;
@@ -2843,6 +2858,181 @@ async function syncMagpieStatusAndQuota() {
   broadcastSnapshot();
 }
 
+interface PendingMagpieSession {
+  key: string;
+  agent: string;
+  session: string;
+  model: string;
+  firstAt: number;
+  lastRowAt: number;
+  calls: number;
+  totalDurationMs: number;
+  lastStop: string;
+}
+
+const pendingMagpieSessions = new Map<string, PendingMagpieSession>();
+const alertedAgStepBySession = new Map<string, number>();
+
+function inspectAntigravityTranscript(sessionId: string): { state: "working" | "done" | "unknown"; stepIndex: number } {
+  const cleanId = sessionId.trim();
+  if (!cleanId || !/^[a-zA-Z0-9_-]{8,64}$/.test(cleanId)) {
+    return { state: "unknown", stepIndex: 0 };
+  }
+  const p = path.join(os.homedir(), ".gemini", "antigravity", "brain", cleanId, ".system_generated", "logs", "transcript.jsonl");
+  try {
+    const st = fs.statSync(p);
+    if (st.size === 0) return { state: "unknown", stepIndex: 0 };
+    const readLen = Math.min(st.size, 32768);
+    const fd = fs.openSync(p, "r");
+    let tail = "";
+    try {
+      const buf = Buffer.allocUnsafe(readLen);
+      fs.readSync(fd, buf, 0, readLen, st.size - readLen);
+      tail = buf.toString("utf8");
+    } finally {
+      fs.closeSync(fd);
+    }
+    const lines = tail.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      try {
+        const obj = JSON.parse(lines[i]);
+        const stepIndex = Number(obj?.step_index || 0);
+        const type = String(obj?.type || "");
+        const status = String(obj?.status || "");
+        const hasToolCalls = Array.isArray(obj?.tool_calls) && obj.tool_calls.length > 0;
+        const hasContent = typeof obj?.content === "string" && obj.content.trim().length > 0;
+        if (type === "PLANNER_RESPONSE" && status === "DONE" && !hasToolCalls && hasContent) {
+          return { state: "done", stepIndex };
+        }
+        return { state: "working", stepIndex };
+      } catch {
+        // incomplete first chunk line if truncated; continue upward
+      }
+    }
+    return { state: "unknown", stepIndex: 0 };
+  } catch {
+    return { state: "unknown", stepIndex: 0 };
+  }
+}
+
+function finalizeMagpieSessionDone(s: PendingMagpieSession) {
+  const shortSess = s.session ? s.session.slice(0, 4) : "live";
+  const agentId = `magpie:${s.agent}:${shortSess}`;
+  upsertAgent(agentId, {
+    label: `${s.agent}·${shortSess}`,
+    source: "magpie",
+    status: "done",
+    detail: s.model,
+    fromMagpie: true
+  });
+
+  const magpieHints = inferAppHintsForAgent(s.agent);
+  const labelName = s.agent.toLowerCase() === "antigravity" ? "Antigravity" : s.agent;
+  armJumpTarget({
+    label: `${labelName} 完工`,
+    reason: "done",
+    appHints: magpieHints,
+    ttlMs: 60000
+  });
+
+  const now = Date.now();
+  const canSpeak = !wiggleActive && !seqTimer && !isUserAfk && (now - lastMagpieBubbleAt >= 18000);
+  if (!isFocusedOnAppHints(magpieHints) && canSpeak && !isInDeepFlow()) {
+    lastMagpieBubbleAt = now;
+    const totalSec = Math.max(1, Math.round(s.totalDurationMs / 1000));
+    playSequence([
+      { mood: "success", gif: "fan_29.gif", durationMs: 960, oneShot: true },
+      { mood: "success", gif: "fan_48.gif", durationMs: 1800 }
+    ]);
+    speakLiving(
+      "后台AI助手终于把任务全部跑完了",
+      `${labelName} 刚把一整轮任务跑完（共 ${s.calls} 步，累计耗时 ${totalSec} 秒），自然提醒朋友点一下醺儿切回去看看`,
+      `🍷 ${labelName} 终于跑完啦！点我一下切回去验收～`,
+      "success",
+      5200
+    );
+  }
+  refreshMood();
+  broadcastSnapshot();
+}
+
+function settleMagpieAgentStatus(s: PendingMagpieSession, status: "done" | "idle" = "done") {
+  const shortSess = s.session ? s.session.slice(0, 4) : "live";
+  const agentId = `magpie:${s.agent}:${shortSess}`;
+  upsertAgent(agentId, {
+    label: `${s.agent}·${shortSess}`,
+    source: "magpie",
+    status,
+    detail: s.model,
+    fromMagpie: true
+  });
+  refreshMood();
+  broadcastSnapshot();
+}
+
+function checkSettledMagpieSessions() {
+  if (pendingMagpieSessions.size === 0) return;
+  const now = Date.now();
+  const TOOL_STOPS = new Set(["tool_use", "tool_calls", "function_call"]);
+  const FINAL_STOPS = new Set(["end_turn", "stop"]);
+
+  for (const [key, s] of [...pendingMagpieSessions.entries()]) {
+    const quietMs = now - s.lastRowAt;
+    const isAg = s.agent.toLowerCase().includes("antigravity");
+
+    if (isAg && s.session) {
+      const tr = inspectAntigravityTranscript(s.session);
+      if (tr.state === "done") {
+        const prevAlerted = alertedAgStepBySession.get(s.session) ?? -1;
+        pendingMagpieSessions.delete(key);
+        if (tr.stepIndex > prevAlerted) {
+          alertedAgStepBySession.set(s.session, tr.stepIndex);
+          finalizeMagpieSessionDone(s);
+        } else {
+          settleMagpieAgentStatus(s, "done");
+        }
+        continue;
+      }
+      if (tr.state === "working") {
+        // Still executing tool calls or thinking! Keep working unless truly abandoned (>180s quiet)
+        if (quietMs > 180_000) {
+          pendingMagpieSessions.delete(key);
+          settleMagpieAgentStatus(s, "idle");
+        }
+        continue;
+      }
+      // Fallback if transcript file unavailable: require 28s of complete silence
+      if (quietMs >= 28_000) {
+        pendingMagpieSessions.delete(key);
+        finalizeMagpieSessionDone(s);
+      }
+      continue;
+    }
+
+    // Non-Antigravity Magpie agents (Cursor / Claude / Codex / Zed / etc.)
+    if (TOOL_STOPS.has(s.lastStop)) {
+      if (quietMs > 150_000) {
+        pendingMagpieSessions.delete(key);
+        settleMagpieAgentStatus(s, "idle");
+      }
+      continue;
+    }
+    if (FINAL_STOPS.has(s.lastStop) && quietMs >= 3500) {
+      pendingMagpieSessions.delete(key);
+      finalizeMagpieSessionDone(s);
+      continue;
+    }
+    if (!s.lastStop && quietMs >= 25_000) {
+      pendingMagpieSessions.delete(key);
+      if (s.totalDurationMs >= 4000 || s.calls >= 2) {
+        finalizeMagpieSessionDone(s);
+      } else {
+        settleMagpieAgentStatus(s, "idle");
+      }
+    }
+  }
+}
+
 async function syncMagpieUsage() {
   if (!userSettings.magpieEnabled || !magpieStatus.connected) return;
   const rows = await pollMagpieRecentUsage("10m");
@@ -2915,13 +3105,22 @@ async function syncMagpieUsage() {
       addBac(Math.min(1.5, Math.max(0, 65 - bac), turnTokens / perPct));
     }
 
-    // Track cross-agent live clone (Antigravity / Claude / Codex / Cursor / Pi / etc.)
+    // Track cross-agent live state: while requests arrive, agent is WORKING (unless delayed Antigravity log for an already-settled step!)
     const shortSess = r.session ? r.session.slice(0, 4) : "live";
     const id = `magpie:${r.agent}:${shortSess}`;
+    const isAgRow = r.agent.toLowerCase().includes("antigravity");
+    let alreadySettledAg = false;
+    if (!r.isError && isAgRow && r.session) {
+      const trNow = inspectAntigravityTranscript(r.session);
+      const prevAlerted = alertedAgStepBySession.get(r.session) ?? -1;
+      if (trNow.state === "done" && trNow.stepIndex <= prevAlerted) {
+        alreadySettledAg = true;
+      }
+    }
     upsertAgent(id, {
       label: `${r.agent}·${shortSess}`,
       source: "magpie",
-      status: r.isError ? "error" : "done",
+      status: r.isError ? "error" : (alreadySettledAg ? "done" : "working"),
       detail: r.servedModel || r.model,
       fromMagpie: true
     });
@@ -2932,6 +3131,7 @@ async function syncMagpieUsage() {
     if (r.isError) {
       errorStreak += 1;
       recordError();
+      pendingMagpieSessions.delete(id);
       armJumpTarget({
         label: `${r.agent} 报错`,
         reason: "error",
@@ -2952,8 +3152,22 @@ async function syncMagpieUsage() {
           5200
         );
       }
-    } else {
+    } else if (!alreadySettledAg) {
       errorStreak = 0;
+      // Record active turn into pendingMagpieSessions — completion is ONLY announced once the full task truly settles!
+      const prevSess = pendingMagpieSessions.get(id);
+      pendingMagpieSessions.set(id, {
+        key: id,
+        agent: r.agent,
+        session: r.session,
+        model: r.servedModel || r.model,
+        firstAt: prevSess ? prevSess.firstAt : now,
+        lastRowAt: now,
+        calls: (prevSess?.calls || 0) + 1,
+        totalDurationMs: (prevSess?.totalDurationMs || 0) + r.durationMs,
+        lastStop: r.upstreamStop || ""
+      });
+
       if (r.swapped && canSpeak && !isInDeepFlow()) {
         lastMagpieBubbleAt = now;
         playSequence([{ mood: "idle_sober", gif: "fan_40.gif", durationMs: 1400 }]);
@@ -2973,31 +3187,6 @@ async function syncMagpieUsage() {
           "ethanol",
           4800
         );
-      } else if (r.durationMs >= 25000 && canSpeak && !isInDeepFlow()) {
-        lastMagpieBubbleAt = now;
-        armJumpTarget({
-          label: `${r.agent} 完工`,
-          reason: "done",
-          appHints: magpieHints
-        });
-        playSequence([
-          { mood: "success", gif: "fan_29.gif", durationMs: 960, oneShot: true },
-          { mood: "success", gif: "fan_48.gif", durationMs: 1800 }
-        ]);
-        speakLiving(
-          "AI深度思考很久终于出结果了",
-          `${r.agent} 耗时 ${Math.round(r.durationMs / 1000)} 秒完成了任务`,
-          lineFor("magpie_heavy", { agent: r.agent, sec: Math.round(r.durationMs / 1000) }),
-          "success",
-          4600
-        );
-      } else if (r.durationMs >= 3500 || r.outputTokens >= 80) {
-        // Quietly arm 1-click jump back to the background agent window that just finished
-        armJumpTarget({
-          label: `${r.agent} 刚跑完`,
-          reason: "done",
-          appHints: magpieHints
-        });
       }
     }
   }
@@ -3105,6 +3294,7 @@ function syncT3Code() {
 setInterval(() => {
   void syncHerdr();
   syncT3Code();
+  checkSettledMagpieSessions();
 }, 2000);
 
 setInterval(() => {

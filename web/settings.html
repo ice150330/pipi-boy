@@ -3,167 +3,648 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🍷 醺儿 · 小酒本与偏好设置</title>
+  <title>设置</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", sans-serif;
-      background: linear-gradient(160deg, #1b1626 0%, #14111d 100%);
-      color: #f8f8f2;
-      padding: 18px 20px 26px;
-      font-size: 13px;
-      line-height: 1.5;
-      -webkit-font-smoothing: antialiased;
+    :root {
+      color-scheme: light dark;
+      --sidebar-border: rgba(0, 0, 0, 0.09);
+      --sidebar-hover: rgba(0, 0, 0, 0.05);
+      --content-bg: #f5f5f7;
+      --header-bg: rgba(245, 245, 247, 0.86);
+      --card-bg: #ffffff;
+      --card-border: rgba(0, 0, 0, 0.075);
+      --hairline: rgba(0, 0, 0, 0.075);
+      --text-primary: rgba(0, 0, 0, 0.86);
+      --text-secondary: rgba(0, 0, 0, 0.50);
+      --text-tertiary: rgba(0, 0, 0, 0.34);
+      --accent: #007aff;
+      --accent-hover: #0066d6;
+      --accent-soft: rgba(0, 122, 255, 0.11);
+      --control-bg: #ffffff;
+      --control-hover: #f7f7f8;
+      --control-border: rgba(0, 0, 0, 0.14);
+      --control-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.10), inset 0 0.5px 0 rgba(255, 255, 255, 0.8);
+      --input-bg: #ffffff;
+      --input-border: rgba(0, 0, 0, 0.15);
+      --toggle-off: rgba(0, 0, 0, 0.14);
+      --chip-bg: rgba(0, 0, 0, 0.045);
+      --chip-border: rgba(0, 0, 0, 0.07);
+      --ok-bg: rgba(52, 199, 89, 0.14);
+      --ok-fg: #1d8338;
+      --warn-bg: rgba(255, 149, 0, 0.14);
+      --warn-fg: #a85d00;
+      --err-bg: rgba(255, 59, 48, 0.10);
+      --err-fg: #c9251d;
+      --err-border: rgba(255, 59, 48, 0.24);
+      --subtle-bg: rgba(0, 0, 0, 0.03);
+      --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3.25 4.5L6 1.75L8.75 4.5M3.25 7.5L6 10.25L8.75 7.5' fill='none' stroke='%23555' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     }
-    .header {
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --sidebar-border: rgba(255, 255, 255, 0.085);
+        --sidebar-hover: rgba(255, 255, 255, 0.065);
+        --content-bg: #1e1e1e;
+        --header-bg: rgba(30, 30, 30, 0.86);
+        --card-bg: rgba(255, 255, 255, 0.048);
+        --card-border: rgba(255, 255, 255, 0.085);
+        --hairline: rgba(255, 255, 255, 0.075);
+        --text-primary: rgba(255, 255, 255, 0.88);
+        --text-secondary: rgba(255, 255, 255, 0.52);
+        --text-tertiary: rgba(255, 255, 255, 0.34);
+        --accent: #0a84ff;
+        --accent-hover: #2994ff;
+        --accent-soft: rgba(10, 132, 255, 0.16);
+        --control-bg: rgba(255, 255, 255, 0.105);
+        --control-hover: rgba(255, 255, 255, 0.155);
+        --control-border: rgba(255, 255, 255, 0.12);
+        --control-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14), 0 0.5px 1px rgba(0, 0, 0, 0.35);
+        --input-bg: rgba(0, 0, 0, 0.24);
+        --input-border: rgba(255, 255, 255, 0.14);
+        --toggle-off: rgba(255, 255, 255, 0.17);
+        --chip-bg: rgba(255, 255, 255, 0.07);
+        --chip-border: rgba(255, 255, 255, 0.09);
+        --ok-bg: rgba(48, 209, 88, 0.16);
+        --ok-fg: #30d158;
+        --warn-bg: rgba(255, 159, 10, 0.16);
+        --warn-fg: #ff9f0a;
+        --err-bg: rgba(255, 69, 58, 0.14);
+        --err-fg: #ff6961;
+        --err-border: rgba(255, 69, 58, 0.28);
+        --subtle-bg: rgba(255, 255, 255, 0.035);
+        --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3.25 4.5L6 1.75L8.75 4.5M3.25 7.5L6 10.25L8.75 7.5' fill='none' stroke='%23bbb' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .app-shell {
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Left Translucent macOS Sidebar */
+    .sidebar {
+      width: 214px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      background: transparent;
+      border-right: 1px solid var(--sidebar-border);
+      padding: 46px 10px 12px;
+    }
+
+    .profile-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px 14px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid var(--sidebar-border);
+    }
+
+    .profile-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      object-fit: contain;
+      background: var(--chip-bg);
+      border: 1px solid var(--card-border);
+      padding: 2px;
+      flex-shrink: 0;
+    }
+
+    .profile-meta {
+      min-width: 0;
+    }
+
+    .profile-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+    }
+
+    .profile-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin-top: 8px;
+      flex: 1;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6.5px 9px;
+      border-radius: 6px;
+      cursor: default;
+      text-align: left;
+      transition: background 0.12s ease;
+    }
+
+    .nav-item:hover {
+      background: var(--sidebar-hover);
+    }
+
+    .nav-item.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .nav-item svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0.82;
+    }
+
+    .nav-item.active svg {
+      opacity: 1;
+    }
+
+    .sidebar-footer {
+      padding: 8px 8px 2px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 16px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid rgba(255, 140, 184, 0.22);
+      min-height: 26px;
     }
-    .header-left { display: flex; align-items: center; gap: 12px; }
-    .avatar {
-      width: 48px;
-      height: 48px;
-      border-radius: 12px;
-      background: rgba(255, 140, 184, 0.14);
-      border: 1px solid rgba(255, 140, 184, 0.4);
-      object-fit: contain;
-      padding: 3px;
-    }
-    h1 { font-size: 16px; font-weight: 700; color: #ffe6f2; }
-    .sub { font-size: 11.5px; color: rgba(248, 248, 242, 0.65); }
-    .save-pill {
-      font-size: 11px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(80, 250, 123, 0.14);
-      color: #50fa7b;
-      border: 1px solid rgba(80, 250, 123, 0.35);
-      opacity: 0;
-      transition: opacity 0.25s ease;
-    }
-    .save-pill.show { opacity: 1; }
 
-    .card {
-      background: rgba(255, 255, 255, 0.045);
-      border: 1px solid rgba(255, 140, 184, 0.18);
-      border-radius: 14px;
-      padding: 13px 15px;
-      margin-bottom: 12px;
+    .save-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ok-fg);
+      opacity: 0;
+      transition: opacity 0.2s ease;
     }
-    .card-title {
+
+    .save-pill::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .save-pill.show {
+      opacity: 1;
+    }
+
+    /* Right macOS Content Pane */
+    .content-pane {
+      flex: 1;
+      min-width: 0;
+      background: var(--content-bg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .pane-toolbar {
+      height: 52px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      background: var(--header-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .pane-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: -0.015em;
+    }
+
+    .pane-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 24px 32px;
+    }
+
+    .pane-section {
+      display: none;
+    }
+
+    .pane-section.active {
+      display: block;
+    }
+
+    /* Grouped Inset Settings Lists */
+    .group-label {
       font-size: 12px;
-      font-weight: 700;
-      color: #ff9ece;
-      margin-bottom: 10px;
-      letter-spacing: 0.3px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin: 18px 0 6px 12px;
+      letter-spacing: -0.005em;
     }
+
+    .group-label:first-child {
+      margin-top: 2px;
+    }
+
+    .group-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .group-footnote {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin: 6px 12px 0;
+      line-height: 1.45;
+    }
+
     .row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 6px 0;
+      gap: 16px;
+      padding: 10px 14px;
+      min-height: 44px;
+      position: relative;
     }
-    .row + .row { border-top: 1px solid rgba(255, 255, 255, 0.06); }
-    .row-label { display: flex; flex-direction: column; }
-    .row-label strong { font-size: 12.5px; font-weight: 600; color: #f8f8f2; }
-    .row-label small { font-size: 11px; color: rgba(248, 248, 242, 0.58); }
 
-    select {
-      background: rgba(20, 16, 30, 0.9);
-      color: #f8f8f2;
-      border: 1px solid rgba(255, 140, 184, 0.4);
-      border-radius: 8px;
-      padding: 5px 10px;
-      font-size: 12px;
-      outline: none;
-      cursor: pointer;
+    .row + .row::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 14px;
+      right: 14px;
+      height: 1px;
+      background: var(--hairline);
     }
-    select:focus { border-color: #ff79c6; }
 
-    .slider-wrap { display: flex; align-items: center; gap: 10px; min-width: 190px; }
-    input[type="range"] {
+    .row.stacked {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+      padding: 12px 14px;
+    }
+
+    .row-label {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
       flex: 1;
-      accent-color: #ff79c6;
-      cursor: pointer;
-    }
-    .val-badge {
-      min-width: 48px;
-      text-align: right;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: #ffd1e6;
-      font-variant-numeric: tabular-nums;
     }
 
-    /* Switch toggle */
+    .row-label strong {
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--text-primary);
+    }
+
+    .row-label small {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .row-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Native macOS Pop-Up Select */
+    select {
+      appearance: none;
+      -webkit-appearance: none;
+      height: 26px;
+      padding: 0 26px 0 9px;
+      border-radius: 6px;
+      border: 1px solid var(--control-border);
+      background-color: var(--control-bg);
+      background-image: var(--select-arrow);
+      background-repeat: no-repeat;
+      background-position: right 7px center;
+      background-size: 11px 11px;
+      box-shadow: var(--control-shadow);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12.5px;
+      outline: none;
+      cursor: default;
+      max-width: 220px;
+    }
+
+    select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2.5px var(--accent-soft);
+    }
+
+    /* Native macOS Switch */
     .switch {
       position: relative;
       display: inline-block;
-      width: 40px;
-      height: 22px;
+      width: 34px;
+      height: 20px;
       flex-shrink: 0;
     }
-    .switch input { opacity: 0; width: 0; height: 0; }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
     .slider-toggle {
       position: absolute;
       inset: 0;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.16);
-      cursor: pointer;
-      transition: background 0.2s ease;
+      background: var(--toggle-off);
+      transition: background 0.18s ease;
     }
-    .slider-toggle:before {
+
+    .slider-toggle::before {
       content: "";
       position: absolute;
       width: 16px;
       height: 16px;
-      left: 3px;
-      top: 3px;
+      left: 2px;
+      top: 2px;
       border-radius: 50%;
-      background: #fff;
-      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      background: #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .switch input:checked + .slider-toggle { background: #ff79c6; }
-    .switch input:checked + .slider-toggle:before { transform: translateX(18px); }
 
-    /* Wiggle GIF picker grid */
+    .switch input:checked + .slider-toggle {
+      background: var(--accent);
+    }
+
+    .switch input:checked + .slider-toggle::before {
+      transform: translateX(14px);
+    }
+
+    /* Native macOS Slider */
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 196px;
+      flex-shrink: 0;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--toggle-off);
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 0.5px solid rgba(0, 0, 0, 0.18);
+      box-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.22);
+    }
+
+    input[type="range"]:active::-webkit-slider-thumb {
+      background: #f0f0f0;
+    }
+
+    .val-badge {
+      min-width: 52px;
+      text-align: right;
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Native macOS Push Buttons */
+    button.btn {
+      height: 26px;
+      padding: 0 11px;
+      border-radius: 6px;
+      border: 1px solid var(--control-border);
+      background: var(--control-bg);
+      box-shadow: var(--control-shadow);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: default;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: background 0.1s ease, opacity 0.1s ease;
+    }
+
+    button.btn:hover:not(:disabled) {
+      background: var(--control-hover);
+    }
+
+    button.btn:active:not(:disabled) {
+      opacity: 0.78;
+    }
+
+    button.btn:disabled {
+      opacity: 0.45;
+    }
+
+    button.btn.primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.20), inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+    }
+
+    button.btn.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    button.btn.destructive {
+      color: var(--err-fg);
+    }
+
+    button.btn.recording {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2.5px var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .btn-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Status Badges */
+    .ax-badge {
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--warn-bg);
+      color: var(--warn-fg);
+      white-space: nowrap;
+    }
+
+    .ax-badge.ok {
+      background: var(--ok-bg);
+      color: var(--ok-fg);
+    }
+
+    /* Text Inputs */
+    input.text-input {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid var(--input-border);
+      background: var(--input-bg);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12.5px;
+      outline: none;
+      width: 100%;
+      user-select: text;
+    }
+
+    input.text-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2.5px var(--accent-soft);
+    }
+
+    input.text-input::placeholder {
+      color: var(--text-tertiary);
+    }
+
+    /* Telemetry & Habit Chips */
+    .chip-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .habit-chip {
+      font-size: 11.5px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--chip-bg);
+      border: 1px solid var(--chip-border);
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* macOS Wallpaper-style GIF Picker Grid */
     .gif-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 8px;
-      margin-top: 8px;
     }
+
+    .gif-grid.cols-3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
     .gif-chip {
+      position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 4px;
-      padding: 6px 4px;
-      border-radius: 10px;
-      background: rgba(20, 16, 30, 0.72);
-      border: 1.5px solid rgba(255, 255, 255, 0.12);
-      cursor: pointer;
-      transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+      gap: 5px;
+      padding: 8px 6px 6px;
+      border-radius: 8px;
+      background: var(--subtle-bg);
+      border: 1.5px solid transparent;
+      cursor: default;
+      transition: background 0.12s ease, border-color 0.12s ease;
     }
-    .gif-chip:hover { transform: translateY(-2px); border-color: rgba(255, 140, 184, 0.5); }
+
+    .gif-chip:hover {
+      background: var(--chip-bg);
+    }
+
     .gif-chip.selected {
-      border-color: #ff79c6;
-      background: rgba(255, 121, 198, 0.2);
-      box-shadow: 0 0 12px rgba(255, 121, 198, 0.25);
+      border-color: var(--accent);
+      background: var(--accent-soft);
     }
+
+    .gif-chip.selected::after {
+      content: "✓";
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
     .gif-chip img {
-      width: 56px;
-      height: 56px;
+      width: 52px;
+      height: 52px;
       object-fit: contain;
     }
+
     .gif-chip span {
-      font-size: 10.5px;
-      color: #ffe6f2;
+      font-size: 11px;
+      color: var(--text-primary);
       text-align: center;
       white-space: nowrap;
       overflow: hidden;
@@ -171,594 +652,672 @@
       max-width: 100%;
     }
 
-    .btn-row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-top: 8px;
-    }
-    button.btn {
-      border: 1px solid rgba(255, 140, 184, 0.42);
-      background: rgba(255, 121, 198, 0.16);
-      color: #fff2f8;
-      border-radius: 8px;
-      padding: 6px 12px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s ease, transform 0.1s ease;
-    }
-    button.btn:hover { background: rgba(255, 121, 198, 0.32); }
-    button.btn:active { transform: scale(0.97); }
-    button.btn.secondary {
-      border-color: rgba(255, 255, 255, 0.2);
-      background: rgba(255, 255, 255, 0.08);
-    }
-    .ax-badge {
-      font-size: 11px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: rgba(255, 184, 108, 0.18);
-      color: #ffb86c;
-    }
-    .ax-badge.ok {
-      background: rgba(80, 250, 123, 0.16);
-      color: #50fa7b;
-    }
-
-    /* LLM & Wine Notebook */
-    input.text-input {
-      background: rgba(20, 16, 30, 0.9);
-      color: #f8f8f2;
-      border: 1px solid rgba(255, 140, 184, 0.35);
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 12px;
-      outline: none;
+    /* Disclosure Details */
+    details.advanced-box {
       width: 100%;
     }
-    input.text-input:focus { border-color: #ff79c6; }
-    input.text-input::placeholder { color: rgba(248, 248, 242, 0.4); }
 
-    details.advanced-box {
-      margin-top: 6px;
-      padding-top: 6px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-    }
     details.advanced-box summary {
-      cursor: pointer;
-      font-size: 11.5px;
-      color: rgba(255, 198, 224, 0.78);
-      user-select: none;
+      cursor: default;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 5px;
     }
+
+    details.advanced-box summary::before {
+      content: "▸";
+      font-size: 10px;
+      transition: transform 0.15s ease;
+    }
+
+    details.advanced-box[open] summary::before {
+      transform: rotate(90deg);
+    }
+
     .adv-grid {
       display: grid;
       grid-template-columns: 1fr;
       gap: 8px;
-      margin-top: 8px;
-    }
-    .llm-preview {
-      margin-top: 8px;
-      padding: 8px 11px;
-      border-radius: 10px;
-      background: rgba(255, 121, 198, 0.12);
-      border: 1px solid rgba(255, 140, 184, 0.3);
-      font-size: 12.5px;
-      color: #ffe8f3;
-      display: none;
-    }
-    .llm-preview.show { display: block; }
-    .llm-preview.err {
-      background: rgba(255, 85, 85, 0.14);
-      border-color: rgba(255, 85, 85, 0.35);
-      color: #ffb8b8;
+      margin-top: 10px;
     }
 
+    .llm-preview {
+      padding: 9px 11px;
+      border-radius: 7px;
+      background: var(--accent-soft);
+      border: 1px solid var(--card-border);
+      font-size: 12.5px;
+      color: var(--text-primary);
+      display: none;
+      user-select: text;
+    }
+
+    .llm-preview.show { display: block; }
+
+    .llm-preview.err {
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      color: var(--err-fg);
+    }
+
+    /* Wine Notebook Stats & Notes */
     .stat-pills {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
-      gap: 6px;
-      margin-bottom: 10px;
-    }
-    .stat-pill {
-      background: rgba(20, 16, 30, 0.72);
-      border: 1px solid rgba(255, 140, 184, 0.18);
-      border-radius: 10px;
-      padding: 6px 4px;
-      text-align: center;
-    }
-    .stat-pill strong {
-      display: block;
-      font-size: 14px;
-      color: #ffd1e6;
-      font-variant-numeric: tabular-nums;
-    }
-    .stat-pill span {
-      font-size: 10px;
-      color: rgba(248, 248, 242, 0.6);
+      gap: 8px;
     }
 
-    .habit-chips {
+    .stat-pill {
+      background: var(--subtle-bg);
+      border: 1px solid var(--chip-border);
+      border-radius: 8px;
+      padding: 8px 4px;
+      text-align: center;
+    }
+
+    .stat-pill strong {
+      display: block;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-pill span {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    .profile-box {
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: var(--subtle-bg);
+      border: 1px solid var(--chip-border);
+    }
+
+    .profile-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .profile-chips {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
-      margin-bottom: 10px;
     }
-    .habit-chip {
-      font-size: 11px;
+
+    .profile-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 140, 184, 0.22);
-      color: rgba(255, 232, 243, 0.88);
+      background: var(--accent-soft);
+      color: var(--text-primary);
+      font-size: 11.5px;
+    }
+
+    .profile-chip button {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: default;
+      font-size: 13px;
+      line-height: 1;
+      padding: 0 1px;
+    }
+
+    .profile-chip button:hover {
+      color: var(--err-fg);
     }
 
     .note-compose {
       display: flex;
       gap: 8px;
-      margin-bottom: 10px;
     }
+
     .note-compose .text-input { flex: 1; }
 
     .note-list {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      max-height: 210px;
+      max-height: 220px;
       overflow-y: auto;
-      padding-right: 2px;
     }
+
     .note-item {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 8px;
-      padding: 7px 10px;
-      border-radius: 9px;
-      background: rgba(20, 16, 30, 0.65);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: var(--subtle-bg);
+      border: 1px solid var(--chip-border);
+      font-size: 12.5px;
+      user-select: text;
     }
+
     .note-item.tag-user {
-      border-color: rgba(255, 121, 198, 0.38);
-      background: rgba(255, 121, 198, 0.1);
+      border-color: rgba(0, 122, 255, 0.28);
+      background: var(--accent-soft);
     }
-    .note-item.tag-diary {
-      border-color: rgba(189, 147, 249, 0.42);
-      background: rgba(189, 147, 249, 0.12);
-    }
+
     .note-body { flex: 1; min-width: 0; }
+
     .note-meta {
       display: flex;
       align-items: center;
       gap: 6px;
       margin-bottom: 2px;
-      font-size: 10.5px;
-      color: rgba(248, 248, 242, 0.55);
+      font-size: 11px;
+      color: var(--text-secondary);
     }
+
     .note-tag {
       padding: 1px 6px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.1);
-      color: #ffd1e6;
-      font-size: 10px;
+      border-radius: 4px;
+      background: var(--chip-bg);
+      color: var(--text-secondary);
+      font-size: 10.5px;
+      font-weight: 500;
     }
+
     .note-text {
-      color: #f8f8f2;
+      color: var(--text-primary);
       word-break: break-word;
     }
+
     .note-del {
       border: none;
       background: transparent;
-      color: rgba(248, 248, 242, 0.45);
-      font-size: 14px;
+      color: var(--text-tertiary);
+      font-size: 15px;
       line-height: 1;
-      cursor: pointer;
-      padding: 2px 4px;
+      cursor: default;
+      padding: 1px 4px;
       border-radius: 4px;
     }
+
     .note-del:hover {
-      color: #ff6e6e;
-      background: rgba(255, 110, 110, 0.14);
+      color: var(--err-fg);
+      background: var(--err-bg);
     }
+
     .note-empty {
-      font-size: 11.5px;
-      color: rgba(248, 248, 242, 0.5);
-      text-align: center;
-      padding: 12px 0;
-    }
-    .profile-box {
-      margin: 8px 0 10px;
-      padding: 8px 10px;
-      border-radius: 10px;
-      background: rgba(189, 147, 249, 0.08);
-      border: 1px solid rgba(189, 147, 249, 0.28);
-    }
-    .profile-title {
-      font-size: 11px;
-      font-weight: 700;
-      color: #d7b8ff;
-      margin-bottom: 6px;
-    }
-    .profile-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .profile-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: rgba(255, 121, 198, 0.14);
-      border: 1px solid rgba(255, 140, 184, 0.35);
-      color: #ffe8f4;
-      font-size: 11px;
-    }
-    .profile-chip button {
-      border: none;
-      background: transparent;
-      color: rgba(255, 224, 240, 0.55);
-      cursor: pointer;
       font-size: 12px;
-      line-height: 1;
-      padding: 0 1px;
+      color: var(--text-secondary);
+      text-align: center;
+      padding: 14px 0;
     }
-    .profile-chip button:hover {
-      color: #ff6e6e;
-    }
+
     .mem-maint-hint {
-      font-size: 11px;
-      color: rgba(248, 248, 242, 0.56);
-      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
     }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div class="header-left">
-      <img class="avatar" src="/assets/gifs/fan_56.gif" alt="梵醺儿" />
-      <div>
-        <h1>🍷 醺儿 · 小酒本与偏好设置</h1>
-        <div class="sub">所有修改实时生效并自动持久化保存</div>
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="profile-row">
+        <img class="profile-avatar" src="/assets/gifs/fan_56.gif" alt="梵醺儿" />
+        <div class="profile-meta">
+          <div class="profile-name">梵醺儿</div>
+          <div class="profile-sub">Fan Soule</div>
+        </div>
       </div>
-    </div>
-    <span id="save-pill" class="save-pill">✓ 已保存</span>
-  </div>
 
-  <!-- 0. Pandemonium Bar Arcade & Collection Shortcut -->
-  <div class="card">
-    <div class="card-title">🎲 万魔殿酒馆娱乐 & 收集图鉴</div>
-    <div class="row" style="padding-top:2px;">
-      <div class="row-label">
-        <strong>轮盘拼酒小酒局 · 63张表情图鉴与成就</strong>
-        <small id="bar-summary-sub">和醺儿来一局经典轮盘拼酒，或在特调酒单与图鉴中解锁全部 63 张隐藏表情</small>
-      </div>
-    </div>
-    <div class="btn-row" style="margin-top:8px;">
-      <button id="btn-open-roulette" class="btn" type="button">🎲 打开轮盘拼酒小酒局</button>
-      <button id="btn-open-gallery" class="btn secondary" type="button">🖼️ 63张表情图鉴与酒馆成就</button>
-    </div>
-  </div>
+      <nav class="nav-list" role="tablist">
+        <button class="nav-item active" type="button" data-pane="general" data-title="通用与窗口">
+          <svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M2.5 7.5h15"/><circle cx="5.2" cy="5.5" r="0.6" fill="currentColor"/><circle cx="7.4" cy="5.5" r="0.6" fill="currentColor"/></svg>
+          <span>通用与窗口</span>
+        </button>
+        <button class="nav-item" type="button" data-pane="interact" data-title="互动与传感">
+          <svg viewBox="0 0 20 20"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/><circle cx="7.5" cy="6" r="1.7" fill="var(--content-bg)"/><circle cx="12.5" cy="10" r="1.7" fill="var(--content-bg)"/><circle cx="8.5" cy="14" r="1.7" fill="var(--content-bg)"/></svg>
+          <span>互动与传感</span>
+        </button>
+        <button class="nav-item" type="button" data-pane="music" data-title="音乐与场景">
+          <svg viewBox="0 0 20 20"><path d="M8 14.5V5.2l8-1.7v9.3"/><circle cx="5.8" cy="14.7" r="2.2"/><circle cx="13.8" cy="13" r="2.2"/></svg>
+          <span>音乐与场景</span>
+        </button>
+        <button class="nav-item" type="button" data-pane="notebook" data-title="对话与小酒本">
+          <svg viewBox="0 0 20 20"><path d="M4.5 3.5h9.5a2 2 0 0 1 2 2v11H6.5a2 2 0 0 0-2 2v-15z"/><path d="M6.5 16.5H16M7.5 7h5.5M7.5 10h4"/></svg>
+          <span>对话与小酒本</span>
+        </button>
+        <button class="nav-item" type="button" data-pane="system" data-title="快捷键与系统">
+          <svg viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="2"/><path d="M5.5 8.5h1M8.5 8.5h1M11.5 8.5h1M14.5 8.5h0.5M6.5 11.8h7"/></svg>
+          <span>快捷键与系统</span>
+        </button>
+      </nav>
 
-  <!-- 0. Living LLM & Wine Notebook -->
-  <div class="card">
-    <div class="card-title">🧠 活人感 LLM 动态台词</div>
-    <div class="row">
-      <div class="row-label">
-        <strong>开启活人感台词引擎</strong>
-        <small>根据当前气氛、醉酒度与小酒本记忆即兴接话，超时自动回退本地台词</small>
+      <div class="sidebar-footer">
+        <span id="save-pill" class="save-pill">已保存</span>
       </div>
-      <label class="switch"><input id="llmEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>台词模型</strong>
-        <small>默认直连本机 Magpie 网关的轻量快速模型（零延迟感）</small>
-      </div>
-      <select id="llmModel" style="max-width:220px;">
-        <option value="auto/claude-haiku-5-5">auto/claude-haiku-5-5</option>
-      </select>
-    </div>
-    <details class="advanced-box">
-      <summary>高级：自定义 OpenAI 兼容端点 / API Key（留空则自动用本机 Magpie）</summary>
-      <div class="adv-grid">
-        <input id="llmBaseUrl" class="text-input" type="text" placeholder="Base URL（留空自动用 http://127.0.0.1:3425）" />
-        <input id="llmApiKey" class="text-input" type="password" placeholder="API Key（本机 Magpie 无需填写）" />
-      </div>
-    </details>
-    <div class="btn-row" style="align-items:center;">
-      <button id="btn-test-llm" class="btn" type="button">✨ 让醺儿随口说一句</button>
-      <span id="llm-cache-badge" class="ax-badge" style="display:none;">⚡ KV 缓存预热中</span>
-    </div>
-    <div id="llm-preview" class="llm-preview"></div>
-  </div>
+    </aside>
 
-  <div class="card">
-    <div class="card-title">📓 醺儿的小酒本（本地记忆 · 收摊自动写酒记）</div>
-    <div class="stat-pills">
-      <div class="stat-pill"><strong id="mem-days">1</strong><span>相伴天数</span></div>
-      <div class="stat-pill"><strong id="mem-drinks">0</strong><span>共饮杯数</span></div>
-      <div class="stat-pill"><strong id="mem-lifewater">0</strong><span>生命之水</span></div>
-      <div class="stat-pill"><strong id="mem-pats">0</strong><span>摸头次数</span></div>
-      <div class="stat-pill"><strong id="mem-latenight">0</strong><span>熬夜连击</span></div>
-    </div>
-    <div id="mem-habits" class="habit-chips"></div>
-    <div id="mem-profile-box" class="profile-box" style="display:none;">
-      <div class="profile-title">✨ 长期达令画像（自动蒸馏沉淀）</div>
-      <div id="mem-profile-chips" class="profile-chips"></div>
-    </div>
-    <div class="note-compose">
-      <input id="note-input" class="text-input" type="text" maxlength="160" placeholder="告诉醺儿记住一件事（喜好、近况、约法三章…）" />
-      <button id="btn-add-note" class="btn" type="button">记进小酒本</button>
-    </div>
-    <div id="note-list" class="note-list">
-      <div class="note-empty">小酒本还是空白的，跟醺儿多待一会儿或写一条嘱咐吧 🍷</div>
-    </div>
-    <div class="btn-row">
-      <button id="btn-reflect-mem" class="btn" type="button">✍️ 让醺儿写一条酒记</button>
-      <button id="btn-consolidate-mem" class="btn secondary" type="button">🧹 整理小酒本</button>
-      <button id="btn-refresh-mem" class="btn secondary" type="button">🔄 刷新</button>
-      <button id="btn-clear-auto" class="btn secondary" type="button">🗑️ 清空自动记忆（保留我的嘱咐）</button>
-    </div>
-    <div id="mem-maint-hint" class="mem-maint-hint">每日自动回收过期流水、过滤系统噪音并蒸馏长期画像</div>
-  </div>
+    <!-- Right Content Pane -->
+    <main class="content-pane">
+      <header class="pane-toolbar">
+        <div id="pane-title" class="pane-title">通用与窗口</div>
+      </header>
 
-  <!-- 1. Anchor & Window Tracking -->
-  <div class="card">
-    <div class="card-title">🎯 停靠与窗口追踪</div>
-    <div class="row">
-      <div class="row-label">
-        <strong>停靠模式</strong>
-        <small>跟随当前聚焦窗口/对话框，或固定在 Kitty / 屏幕边缘</small>
-      </div>
-      <select id="anchorMode">
-        <option value="focused">🎯 跟随聚焦对话框（爬上蠕动）</option>
-        <option value="kitty">🍺 仅贴 Kitty 酒桌</option>
-        <option value="edge_right">🧱 屏幕右边缘横向探头</option>
-        <option value="dock_bottom">⚓ 桌面底部 Dock 上沿</option>
-        <option value="free">🪽 自由拖拽模式</option>
-      </select>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>全屏时行为</strong>
-        <small>原生全屏 Space 下不遮挡屏幕内容</small>
-      </div>
-      <select id="fullscreenPolicy">
-        <option value="bottom_peek">👀 屏幕底边缩头探头</option>
-        <option value="side_peek">🧱 屏幕右侧 90° 横向探头</option>
-        <option value="hide">🫥 全屏自动隐身</option>
-      </select>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>梵醺儿缩放比例</strong>
-        <small>支持 60% ~ 150% 无级调节</small>
-      </div>
-      <div class="slider-wrap">
-        <input id="scale" type="range" min="0.6" max="1.5" step="0.05" />
-        <span id="scale-val" class="val-badge">100%</span>
-      </div>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>精准吸附输入框（macOS 辅助功能）</strong>
-        <small>授权后可直接爬上聊天输入框上沿；若列表未自动出现，点「定位 App」拖进去即可</small>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-        <span id="ax-status" class="ax-badge">检测中</span>
-        <button id="btn-ax" class="btn secondary" type="button">去授权</button>
-        <button id="btn-reveal-app" class="btn secondary" type="button" title="在 Finder 中高亮 FanSoule.app 方便拖入系统设置">定位 App</button>
-      </div>
-    </div>
-  </div>
+      <div class="pane-scroll">
+        <!-- PANE 1: General & Window -->
+        <section id="pane-general" class="pane-section active">
+          <div class="group-label">位置与停靠</div>
+          <div class="group-card">
+            <div class="row">
+              <div class="row-label">
+                <strong>停靠模式</strong>
+                <small>跟随当前聚焦窗口，或固定在 Kitty 与屏幕边缘</small>
+              </div>
+              <div class="row-control">
+                <select id="anchorMode">
+                  <option value="focused">跟随聚焦窗口</option>
+                  <option value="kitty">仅贴 Kitty 窗口</option>
+                  <option value="edge_right">屏幕右侧边缘</option>
+                  <option value="dock_bottom">屏幕底部 Dock 上沿</option>
+                  <option value="free">自由拖拽</option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>窗口内位置</strong>
+                <small>跟随窗口时的吸附边缘，拖拽角色可随时微调位置</small>
+              </div>
+              <div class="row-control">
+                <select id="windowEdge">
+                  <option value="auto">自动</option>
+                  <option value="top">窗口顶沿</option>
+                  <option value="bottom">窗口底沿</option>
+                  <option value="right">窗口右侧</option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>全屏时行为</strong>
+                <small>在原生全屏空间下自动调整位置以避免遮挡内容</small>
+              </div>
+              <div class="row-control">
+                <select id="fullscreenPolicy">
+                  <option value="bottom_peek">底边缩头探头</option>
+                  <option value="side_peek">右侧横向探头</option>
+                  <option value="hide">自动隐藏</option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>角色缩放比例</strong>
+                <small>支持 60% 至 150% 无级调节</small>
+              </div>
+              <div class="slider-wrap">
+                <input id="scale" type="range" min="0.6" max="1.5" step="0.05" />
+                <span id="scale-val" class="val-badge">100%</span>
+              </div>
+            </div>
+          </div>
 
-  <!-- 2. Wiggle Crawl & Drag Effects -->
-  <div class="card">
-    <div class="card-title">🐛 蠕动爬行 & 物理动效</div>
-    <div class="row">
-      <div class="row-label">
-        <strong>对话框蠕动爬行巡逻</strong>
-        <small>在聚焦对话框 / Kitty 边缘用蠕动 GIF 自动来回爬行</small>
-      </div>
-      <label class="switch"><input id="wigglePatrol" type="checkbox" /><span class="slider-toggle"></span></label>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>蠕动速度</strong>
-        <small>像素 / 秒</small>
-      </div>
-      <div class="slider-wrap">
-        <input id="crawlSpeed" type="range" min="28" max="130" step="2" />
-        <span id="crawlSpeed-val" class="val-badge">64 px/s</span>
-      </div>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>蠕动休息间隔</strong>
-        <small>每次小幅挪动后安静待机多久（避免分散注意力）</small>
-      </div>
-      <div class="slider-wrap">
-        <input id="crawlIntervalSec" type="range" min="10" max="180" step="5" />
-        <span id="crawlIntervalSec-val" class="val-badge">45s</span>
-      </div>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>拖动拎起动效</strong>
-        <small>拖拽时切换挣扎动图、按速度惯性甩尾晃荡、松手果冻回弹</small>
-      </div>
-      <label class="switch"><input id="dragEffects" type="checkbox" /><span class="slider-toggle"></span></label>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>🎛️ Mac 物理传感联动（零权限）</strong>
-        <small>联动屏幕开合角缩头偷看、亮度暗夜微光、机身发烫冒汗、触控板 Force Touch 按扁</small>
-      </div>
-      <label class="switch"><input id="physicalSensorsEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
-    </div>
-    <div id="sensor-telemetry-chips" class="habit-chips" style="margin-top:4px;margin-bottom:4px;">
-      <span class="habit-chip" id="sens-lid">📐 开合角：检测中</span>
-      <span class="habit-chip" id="sens-bright">☀️ 亮度：检测中</span>
-      <span class="habit-chip" id="sens-therm">🌡️ 热状态：检测中</span>
-      <span class="habit-chip">👆 Force Touch：已就绪</span>
-    </div>
-    <div class="row" style="flex-direction:column;align-items:stretch;">
-      <div class="row-label">
-        <strong>勾选你喜欢的蠕动爬行 GIF（至少选 1 个）</strong>
-      </div>
-      <div id="gif-grid" class="gif-grid"></div>
-    </div>
-  </div>
+          <div class="group-label">系统权限</div>
+          <div class="group-card">
+            <div class="row">
+              <div class="row-label">
+                <strong>辅助功能权限</strong>
+                <small>授权后可精准定位聚焦窗口与聊天输入框边缘</small>
+              </div>
+              <div class="row-control">
+                <span id="ax-status" class="ax-badge">检测中</span>
+                <button id="btn-ax" class="btn" type="button">打开设置</button>
+                <button id="btn-reveal-app" class="btn" type="button" title="在访达中显示 FanSoule.app">在访达中显示</button>
+              </div>
+            </div>
+          </div>
+          <div class="group-footnote">如果系统设置列表中未自动出现 FanSoule，可点击「在访达中显示」并将其拖入辅助功能列表。</div>
+        </section>
 
-  <!-- 3. Music, Vibe & Sedentary -->
-  <div class="card">
-    <div class="card-title">🎵 音乐联动 & 🍷 氛围互动</div>
-    <div class="row">
-      <div class="row-label">
-        <strong>音乐联动（Apple Music / Spotify / 网易云 / QQ音乐）</strong>
-        <small>自动识曲、实时感应音频音量与鼓点高潮并随节拍摇摆（仅本地客户端）</small>
-      </div>
-      <label class="switch"><input id="musicEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>🎧 真实系统音频逐帧变速（Canvas 引擎）</strong>
-        <small>授权「仅系统音频录制」后，GIF 帧率与动作幅度和真实音量鼓点同步快慢</small>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span id="audio-status" class="ax-badge">播放音乐时自动启用</span>
-        <button id="btn-audio-priv" class="btn secondary" type="button">系统音频权限</button>
-      </div>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>音乐摇摆幅度</strong>
-        <small>调整随 BPM 左右摇晃的幅度</small>
-      </div>
-      <div class="slider-wrap">
-        <input id="musicGrooveIntensity" type="range" min="0" max="1.6" step="0.1" />
-        <span id="musicGrooveIntensity-val" class="val-badge">100%</span>
-      </div>
-    </div>
-    <div class="row" style="flex-direction:column;align-items:stretch;">
-      <div class="row-label">
-        <strong>🎵 日常听歌 / 主歌 GIF（严选无缝循环，至少选 1 个）</strong>
-      </div>
-      <div id="music-idle-grid" class="gif-grid" style="grid-template-columns:repeat(3,1fr);"></div>
-    </div>
-    <div class="row" style="flex-direction:column;align-items:stretch;">
-      <div class="row-label">
-        <strong>🔥 高潮 / 副歌嗨歌 GIF（音量飙高时自动切入，至少选 1 个）</strong>
-      </div>
-      <div id="music-hype-grid" class="gif-grid" style="grid-template-columns:repeat(3,1fr);"></div>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>跟随聚焦应用切换场景</strong>
-        <small>根据当前聚焦软件（日常办公 / 聊天 / 浏览器 / 影音 / 创作 / 游戏等）自动切换表情与台词</small>
-      </div>
-      <label class="switch"><input id="appSceneSync" type="checkbox" /><span class="slider-toggle"></span></label>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>🐦 Magpie 网关联动（自动探测）</strong>
-        <small>宿主机运行 Magpie 时自动同步全 Agent 分身、真实模型/花费、切换与低额度提醒</small>
-      </div>
-      <label class="switch"><input id="magpieEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>气泡弹幕吐槽</strong>
-        <small>切歌、commit 吐槽、报错提醒与审批催促</small>
-      </div>
-      <label class="switch"><input id="bubblesEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>防久坐战术蠕动提醒</strong>
-        <small>连续专注达到该时长后沿边蠕动催你喝水</small>
-      </div>
-      <div class="slider-wrap">
-        <input id="sedentaryMinutes" type="range" min="15" max="120" step="5" />
-        <span id="sedentaryMinutes-val" class="val-badge">45 分钟</span>
-      </div>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>Agent 长思考切蠕动阈值</strong>
-        <small>Pi / OMP / Herdr 思考超过该秒数自动开始蠕动暖场</small>
-      </div>
-      <div class="slider-wrap">
-        <input id="longThinkingSeconds" type="range" min="5" max="60" step="1" />
-        <span id="longThinkingSeconds-val" class="val-badge">15 秒</span>
-      </div>
-    </div>
-  </div>
+        <!-- PANE 2: Interaction & Physical Sensors -->
+        <section id="pane-interact" class="pane-section">
+          <div class="group-label">物理与动效</div>
+          <div class="group-card">
+            <div class="row">
+              <div class="row-label">
+                <strong>对话框蠕动爬行巡逻</strong>
+                <small>在聚焦窗口或 Kitty 边缘定时用蠕动动图来回移动</small>
+              </div>
+              <label class="switch"><input id="wigglePatrol" type="checkbox" /><span class="slider-toggle"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>蠕动速度</strong>
+                <small>沿边缘爬行时的移动速率</small>
+              </div>
+              <div class="slider-wrap">
+                <input id="crawlSpeed" type="range" min="28" max="130" step="2" />
+                <span id="crawlSpeed-val" class="val-badge">64 px/s</span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>蠕动休息间隔</strong>
+                <small>每次移动后的安静停留时长</small>
+              </div>
+              <div class="slider-wrap">
+                <input id="crawlIntervalSec" type="range" min="10" max="180" step="5" />
+                <span id="crawlIntervalSec-val" class="val-badge">45s</span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>拖动拎起动效</strong>
+                <small>拖拽时切换挣扎姿态、按惯性摆动并在松手时回弹</small>
+              </div>
+              <label class="switch"><input id="dragEffects" type="checkbox" /><span class="slider-toggle"></span></label>
+            </div>
+          </div>
 
-  <!-- 4. System & Actions -->
-  <div class="card">
-    <div class="card-title">🚀 系统防护与快捷操作</div>
-    <div class="row">
-      <div class="row-label">
-        <strong>🛡️ 录屏 / 共享屏幕自动隐身（防社死模式）</strong>
-        <small>参考 Textream：Zoom / 飞书会议 / 腾讯会议 / OBS 录屏自动排除梵醺儿，你自己仍可见</small>
+          <div class="group-label">Mac 物理传感联动</div>
+          <div class="group-card">
+            <div class="row">
+              <div class="row-label">
+                <strong>启用硬件传感联动</strong>
+                <small>零权限读取屏幕开合角、亮度、机身热状态与 Force Touch 压感</small>
+              </div>
+              <label class="switch"><input id="physicalSensorsEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+            </div>
+            <div class="row stacked">
+              <div id="sensor-telemetry-chips" class="chip-strip">
+                <span class="habit-chip" id="sens-lid">开合角：检测中</span>
+                <span class="habit-chip" id="sens-bright">亮度：检测中</span>
+                <span class="habit-chip" id="sens-therm">热状态：检测中</span>
+                <span class="habit-chip">Force Touch：已就绪</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="group-label">蠕动爬行表情</div>
+          <div class="group-card">
+            <div class="row stacked">
+              <div class="row-label">
+                <small>选择参与边缘蠕动巡逻的表情（至少保留 1 项）</small>
+              </div>
+              <div id="gif-grid" class="gif-grid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANE 3: Music & Scene -->
+        <section id="pane-music" class="pane-section">
+          <div class="group-label">音乐联动</div>
+          <div class="group-card">
+            <div class="row">
+              <div class="row-label">
+                <strong>启用音乐联动</strong>
+                <small>识别 Apple Music、Spotify、网易云音乐与 QQ 音乐并随节拍律动</small>
+              </div>
+              <label class="switch"><input id="musicEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>系统音频实时驱动</strong>
+                <small>授权后按真实音频响度与鼓点逐帧调节动图速度</small>
+              </div>
+              <div class="row-control">
+                <span id="audio-status" class="ax-badge">播放音乐时自动启用</span>
+                <button id="btn-audio-priv" class="btn" type="button">音频权限</button>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>摇摆幅度</strong>
+                <small>随 BPM 左右律动的强度</small>
+              </div>
+              <div class="slider-wrap">
+                <input id="musicGrooveIntensity" type="range" min="0" max="1.6" step="0.1" />
+                <span id="musicGrooveIntensity-val" class="val-badge">100%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="group-label">听歌表情</div>
+          <div class="group-card">
+            <div class="row stacked">
+              <div class="row-label">
+                <strong>日常听歌 / 主歌</strong>
+                <small>柔和节拍下循环播放（至少保留 1 项）</small>
+              </div>
+              <div id="music-idle-grid" class="gif-grid cols-3"></div>
+            </div>
+            <div class="row stacked">
+              <div class="row-label">
+                <strong>高潮 / 副歌</strong>
+                <small>音量与能量升高时自动切入（至少保留 1 项）</small>
+              </div>
+              <div id="music-hype-grid" class="gif-grid cols-3"></div>
+            </div>
+          </div>
+
+          <div class="group-label">场景与弹幕</div>
+          <div class="group-card">
+            <div class="row">
+              <div class="row-label">
+                <strong>跟随聚焦应用切换场景</strong>
+                <small>根据当前前台软件自动切换对应表情与台词</small>
+              </div>
+              <label class="switch"><input id="appSceneSync" type="checkbox" /><span class="slider-toggle"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>Magpie 网关联动</strong>
+                <small>自动探测本机 Magpie 网关，同步 Agent 分身与模型状态</small>
+              </div>
+              <label class="switch"><input id="magpieEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>气泡弹幕提示</strong>
+                <small>切歌、代码提交、报错提醒与审批催促</small>
+              </div>
+              <label class="switch"><input id="bubblesEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANE 4: LLM & Wine Notebook -->
+        <section id="pane-notebook" class="pane-section">
+          <div class="group-label">万魔殿酒馆与图鉴</div>
+          <div class="group-card">
+            <div class="row">
+              <div class="row-label">
+                <strong>轮盘拼酒与 63 张表情图鉴</strong>
+                <small id="bar-summary-sub">和醺儿开启悬浮吧台轮盘拼酒，或在图鉴中查看全部收集与成就进度</small>
+              </div>
+              <div class="row-control">
+                <button id="btn-open-roulette" class="btn primary" type="button">开启轮盘拼酒</button>
+                <button id="btn-open-gallery" class="btn" type="button">图鉴与成就</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="group-label">动态台词引擎</div>
+          <div class="group-card">
+            <div class="row">
+              <div class="row-label">
+                <strong>启用 LLM 动态台词</strong>
+                <small>结合当前状态、醉酒度与小酒本记忆即兴接话，超时自动回退本地台词</small>
+              </div>
+              <label class="switch"><input id="llmEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>台词模型</strong>
+                <small>默认使用本机 Magpie 网关的轻量快速模型</small>
+              </div>
+              <div class="row-control">
+                <select id="llmModel">
+                  <option value="auto/claude-haiku-5-5">auto/claude-haiku-5-5</option>
+                </select>
+              </div>
+            </div>
+            <div class="row stacked">
+              <details class="advanced-box">
+                <summary>高级：自定义 OpenAI 兼容端点与密钥</summary>
+                <div class="adv-grid">
+                  <input id="llmBaseUrl" class="text-input" type="text" placeholder="Base URL（留空自动使用 http://127.0.0.1:3425）" />
+                  <input id="llmApiKey" class="text-input" type="password" placeholder="API Key（本机 Magpie 无需填写）" />
+                </div>
+              </details>
+            </div>
+            <div class="row stacked">
+              <div class="btn-row">
+                <button id="btn-test-llm" class="btn primary" type="button">让醺儿随口说一句</button>
+                <span id="llm-cache-badge" class="ax-badge" style="display:none;">KV 缓存预热中</span>
+              </div>
+              <div id="llm-preview" class="llm-preview"></div>
+            </div>
+          </div>
+
+          <div class="group-label">醺儿的小酒本</div>
+          <div class="group-card">
+            <div class="row stacked">
+              <div class="stat-pills">
+                <div class="stat-pill"><strong id="mem-days">1</strong><span>相伴天数</span></div>
+                <div class="stat-pill"><strong id="mem-drinks">0</strong><span>共饮杯数</span></div>
+                <div class="stat-pill"><strong id="mem-lifewater">0</strong><span>生命之水</span></div>
+                <div class="stat-pill"><strong id="mem-pats">0</strong><span>摸头次数</span></div>
+                <div class="stat-pill"><strong id="mem-latenight">0</strong><span>熬夜连击</span></div>
+              </div>
+              <div id="mem-habits" class="chip-strip"></div>
+              <div id="mem-profile-box" class="profile-box" style="display:none;">
+                <div class="profile-title">长期画像（自动蒸馏沉淀）</div>
+                <div id="mem-profile-chips" class="profile-chips"></div>
+              </div>
+            </div>
+            <div class="row stacked">
+              <div class="note-compose">
+                <input id="note-input" class="text-input" type="text" maxlength="160" placeholder="告诉醺儿记住一件事（喜好、近况或约定…）" />
+                <button id="btn-add-note" class="btn primary" type="button">记入小酒本</button>
+              </div>
+              <div id="note-list" class="note-list">
+                <div class="note-empty">小酒本目前为空，多和醺儿互动或记下一条嘱咐吧</div>
+              </div>
+              <div class="btn-row">
+                <button id="btn-reflect-mem" class="btn" type="button">写一条酒记</button>
+                <button id="btn-consolidate-mem" class="btn" type="button">整理小酒本</button>
+                <button id="btn-refresh-mem" class="btn" type="button">刷新</button>
+                <button id="btn-clear-auto" class="btn destructive" type="button">清空自动记忆</button>
+              </div>
+              <div id="mem-maint-hint" class="mem-maint-hint">每日自动回收过期流水、过滤噪音并蒸馏长期画像</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANE 5: Hotkeys & System -->
+        <section id="pane-system" class="pane-section">
+          <div class="group-label">全局快捷键</div>
+          <div class="group-card">
+            <div class="row">
+              <div class="row-label">
+                <strong>唤起快聊</strong>
+                <small>点击按钮后直接按下新组合键</small>
+              </div>
+              <div class="row-control">
+                <button id="btn-chat-hotkey-rec" class="btn" type="button" style="min-width:132px;">Opt+Shift+Space</button>
+                <button id="btn-chat-hotkey-clear" class="btn" type="button" title="禁用快捷键">禁用</button>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>切回完工窗口</strong>
+                <small>后台任务完成或等待审批时快速跳回</small>
+              </div>
+              <div class="row-control">
+                <button id="btn-jump-hotkey-rec" class="btn" type="button" style="min-width:132px;">Cmd+.</button>
+                <button id="btn-jump-hotkey-clear" class="btn" type="button" title="禁用快捷键">禁用</button>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>隐藏 / 显示梵醺儿</strong>
+                <small>一键隐身老板键（需含 ⌘ / ⌃ / ⌥ / ⇧ 修饰键）</small>
+              </div>
+              <div class="row-control">
+                <button id="btn-hotkey-rec" class="btn" type="button" style="min-width:132px;">Cmd+Shift+.</button>
+                <button id="btn-hotkey-clear" class="btn" type="button" title="禁用快捷键">禁用</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="group-label">隐私与提醒</div>
+          <div class="group-card">
+            <div class="row">
+              <div class="row-label">
+                <strong>共享屏幕与录屏时自动隐身</strong>
+                <small>Zoom、飞书会议、腾讯会议与 OBS 画面中自动排除，仅本机可见</small>
+              </div>
+              <label class="switch"><input id="hideFromScreenShare" type="checkbox" /><span class="slider-toggle"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>本机状态提醒</strong>
+                <small>低电量插电提醒、网络状态变化与耳机连接问候</small>
+              </div>
+              <label class="switch"><input id="systemAlertsEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>久坐蠕动提醒间隔</strong>
+                <small>连续专注达到该时长后沿边蠕动提醒休息</small>
+              </div>
+              <div class="slider-wrap">
+                <input id="sedentaryMinutes" type="range" min="15" max="120" step="5" />
+                <span id="sedentaryMinutes-val" class="val-badge">45 分钟</span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>Agent 长思考蠕动阈值</strong>
+                <small>思考超过该秒数且 45 秒无键鼠操作时，沿边慢悠悠蠕动暖场</small>
+              </div>
+              <div class="slider-wrap">
+                <input id="longThinkingSeconds" type="range" min="10" max="180" step="5" />
+                <span id="longThinkingSeconds-val" class="val-badge">45 秒</span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-label">
+                <strong>登录时自动启动</strong>
+                <small>写入 macOS LaunchAgent，开机后自动启动</small>
+              </div>
+              <label class="switch"><input id="launchAtLogin" type="checkbox" /><span class="slider-toggle"></span></label>
+            </div>
+          </div>
+
+          <div class="group-label">调试与维护</div>
+          <div class="group-card">
+            <div class="row stacked">
+              <div class="btn-row">
+                <button id="btn-open-receipt" class="btn" type="button">今日收工账单</button>
+                <button id="btn-test-wiggle" class="btn" type="button">预览防久坐蠕动</button>
+                <button id="btn-test-music" class="btn" type="button">预览音乐摇摆</button>
+                <button id="btn-test-drink" class="btn" type="button">倒一杯</button>
+                <button id="btn-reset" class="btn destructive" type="button" style="margin-left:auto;">恢复默认设置</button>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
-      <label class="switch"><input id="hideFromScreenShare" type="checkbox" /><span class="slider-toggle"></span></label>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>💬 唤起快聊快捷键（和醺儿说一句）</strong>
-        <small>点击右侧按钮后直接按下新组合键，随时唤起快聊框使唤她</small>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <button id="btn-chat-hotkey-rec" class="btn" type="button" style="min-width:128px;">Opt+Shift+Space</button>
-        <button id="btn-chat-hotkey-clear" class="btn secondary" type="button" style="padding:5px 8px;" title="禁用快捷键">禁用</button>
-      </div>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>↗ 一键切回完工窗口快捷键</strong>
-        <small>后台任务完工或等审批时一键跳回对应窗口（macOS 下 Win 键即 Cmd，默认 Cmd+.）</small>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <button id="btn-jump-hotkey-rec" class="btn" type="button" style="min-width:116px;">Cmd+.</button>
-        <button id="btn-jump-hotkey-clear" class="btn secondary" type="button" style="padding:5px 8px;" title="禁用快捷键">禁用</button>
-      </div>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>⌨️ 全局老板键（一键隐身 / 显示）</strong>
-        <small>点击右侧按钮后直接按下新组合键（需含 ⌘/⌃/⌥/⇧ 修饰键）</small>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <button id="btn-hotkey-rec" class="btn" type="button" style="min-width:116px;">Cmd+Shift+.</button>
-        <button id="btn-hotkey-clear" class="btn secondary" type="button" style="padding:5px 8px;" title="禁用快捷键">禁用</button>
-      </div>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>🔋 本机状态贴心提醒（电量 / 断网 / 耳机）</strong>
-        <small>低电量提醒插电、断网/恢复提示、连上 AirPods/耳机问候</small>
-      </div>
-      <label class="switch"><input id="systemAlertsEnabled" type="checkbox" /><span class="slider-toggle"></span></label>
-    </div>
-    <div class="row">
-      <div class="row-label">
-        <strong>开机自动启动</strong>
-        <small>写入 macOS LaunchAgent，登录后自动启动梵醺儿</small>
-      </div>
-      <label class="switch"><input id="launchAtLogin" type="checkbox" /><span class="slider-toggle"></span></label>
-    </div>
-    <div class="btn-row">
-      <button id="btn-open-receipt" class="btn" type="button">📜 查看今日酒馆账单</button>
-      <button id="btn-test-wiggle" class="btn secondary" type="button">🐛 预览防久坐蠕动</button>
-      <button id="btn-test-music" class="btn secondary" type="button">🎵 预览音乐摇摆</button>
-      <button id="btn-test-drink" class="btn secondary" type="button">🍷 倒一杯</button>
-      <button id="btn-reset" class="btn secondary" type="button">↺ 恢复默认设置</button>
-    </div>
+    </main>
   </div>
 
   <script>
@@ -769,15 +1328,50 @@
     let musicHypeChoices = [];
     let saveTimer = null;
 
+    // Sidebar navigation
+    const navItems = Array.from(document.querySelectorAll(".nav-item"));
+    const panes = Array.from(document.querySelectorAll(".pane-section"));
+    const paneTitleEl = $("pane-title");
+    const paneScrollEl = document.querySelector(".pane-scroll");
+
+    function selectPane(paneKey) {
+      for (const btn of navItems) {
+        const isActive = btn.dataset.pane === paneKey;
+        btn.classList.toggle("active", isActive);
+        if (isActive && paneTitleEl) {
+          paneTitleEl.textContent = btn.dataset.title || "";
+        }
+      }
+      for (const sec of panes) {
+        sec.classList.toggle("active", sec.id === `pane-${paneKey}`);
+      }
+      if (paneScrollEl) paneScrollEl.scrollTop = 0;
+    }
+
+    for (const btn of navItems) {
+      btn.addEventListener("click", () => selectPane(btn.dataset.pane));
+    }
+
+    // Allow dragging the native macOS window from the toolbar or empty sidebar background
+    document.querySelector(".pane-toolbar")?.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.target.closest("button, input, select, a")) return;
+      postBridge({ type: "startWindowDrag" });
+    });
+    document.querySelector(".sidebar")?.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.target.closest("button, input, select, a")) return;
+      postBridge({ type: "startWindowDrag" });
+    });
+
     function postBridge(msg) {
       try { window.webkit?.messageHandlers?.fanBridge?.postMessage(msg); } catch {}
     }
 
     function flashSaved() {
       const pill = $("save-pill");
+      if (!pill) return;
       pill.classList.add("show");
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => pill.classList.remove("show"), 1400);
+      saveTimer = setTimeout(() => pill.classList.remove("show"), 1500);
     }
 
     async function patchSettings(patch) {
@@ -807,7 +1401,7 @@
         div.addEventListener("click", () => {
           const next = new Set(current[settingKey] || []);
           if (next.has(item.gif)) {
-            if (next.size <= 1) return; // keep at least 1
+            if (next.size <= 1) return;
             next.delete(item.gif);
           } else {
             next.add(item.gif);
@@ -827,22 +1421,23 @@
     }
 
     function bindForm() {
-      $("anchorMode").value = current.anchorMode;
-      $("fullscreenPolicy").value = current.fullscreenPolicy;
-      $("scale").value = current.scale;
-      $("scale-val").textContent = `${Math.round(current.scale * 100)}%`;
+      $("anchorMode").value = current.anchorMode || "focused";
+      if ($("windowEdge")) $("windowEdge").value = current.windowEdge || "auto";
+      $("fullscreenPolicy").value = current.fullscreenPolicy || "bottom_peek";
+      $("scale").value = current.scale ?? 1.0;
+      $("scale-val").textContent = `${Math.round((current.scale ?? 1.0) * 100)}%`;
 
       $("wigglePatrol").checked = Boolean(current.wigglePatrol);
-      $("crawlSpeed").value = current.crawlSpeed;
-      $("crawlSpeed-val").textContent = `${current.crawlSpeed} px/s`;
-      $("crawlIntervalSec").value = current.crawlIntervalSec;
-      $("crawlIntervalSec-val").textContent = `${current.crawlIntervalSec}s`;
+      $("crawlSpeed").value = current.crawlSpeed ?? 64;
+      $("crawlSpeed-val").textContent = `${current.crawlSpeed ?? 64} px/s`;
+      $("crawlIntervalSec").value = current.crawlIntervalSec ?? 45;
+      $("crawlIntervalSec-val").textContent = `${current.crawlIntervalSec ?? 45}s`;
       $("dragEffects").checked = Boolean(current.dragEffects);
       $("physicalSensorsEnabled").checked = current.physicalSensorsEnabled !== false;
 
       $("musicEnabled").checked = Boolean(current.musicEnabled);
-      $("musicGrooveIntensity").value = current.musicGrooveIntensity;
-      $("musicGrooveIntensity-val").textContent = `${Math.round(current.musicGrooveIntensity * 100)}%`;
+      $("musicGrooveIntensity").value = current.musicGrooveIntensity ?? 1.0;
+      $("musicGrooveIntensity-val").textContent = `${Math.round((current.musicGrooveIntensity ?? 1.0) * 100)}%`;
       $("appSceneSync").checked = current.appSceneSync !== false;
       $("magpieEnabled").checked = current.magpieEnabled !== false;
       $("llmEnabled").checked = current.llmEnabled !== false;
@@ -858,16 +1453,17 @@
       renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
       renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
       renderJumpHotkey(current.jumpHotkey ?? "Cmd+.");
-      $("sedentaryMinutes").value = current.sedentaryMinutes;
-      $("sedentaryMinutes-val").textContent = `${current.sedentaryMinutes} 分钟`;
-      $("longThinkingSeconds").value = current.longThinkingSeconds;
-      $("longThinkingSeconds-val").textContent = `${current.longThinkingSeconds} 秒`;
+      $("sedentaryMinutes").value = current.sedentaryMinutes ?? 45;
+      $("sedentaryMinutes-val").textContent = `${current.sedentaryMinutes ?? 45} 分钟`;
+      $("longThinkingSeconds").value = current.longThinkingSeconds ?? 45;
+      $("longThinkingSeconds-val").textContent = `${current.longThinkingSeconds ?? 45} 秒`;
       $("launchAtLogin").checked = Boolean(current.launchAtLogin);
 
       renderGifGrid();
     }
 
     $("anchorMode").addEventListener("change", (e) => patchSettings({ anchorMode: e.target.value }));
+    $("windowEdge")?.addEventListener("change", (e) => patchSettings({ windowEdge: e.target.value }));
     $("fullscreenPolicy").addEventListener("change", (e) => patchSettings({ fullscreenPolicy: e.target.value }));
     $("scale").addEventListener("input", (e) => {
       const v = Number(e.target.value);
@@ -899,24 +1495,25 @@
     $("llmModel").addEventListener("change", (e) => patchSettings({ llmModel: e.target.value }));
     $("llmBaseUrl").addEventListener("change", (e) => patchSettings({ llmBaseUrl: e.target.value.trim() }));
     $("llmApiKey").addEventListener("change", (e) => patchSettings({ llmApiKey: e.target.value.trim() }));
-    let recordingTarget = null; // null | "boss" | "chat" | "jump"
+
+    let recordingTarget = null;
     function renderBossHotkey(spec) {
       const btn = $("btn-hotkey-rec");
       if (!btn) return;
-      btn.textContent = spec ? spec : "已禁用（点击录制）";
-      btn.style.borderColor = recordingTarget === "boss" ? "#8be9fd" : "";
+      btn.textContent = spec ? spec : "未设置";
+      btn.classList.toggle("recording", recordingTarget === "boss");
     }
     function renderChatHotkey(spec) {
       const btn = $("btn-chat-hotkey-rec");
       if (!btn) return;
-      btn.textContent = spec ? spec : "已禁用（点击录制）";
-      btn.style.borderColor = recordingTarget === "chat" ? "#8be9fd" : "";
+      btn.textContent = spec ? spec : "未设置";
+      btn.classList.toggle("recording", recordingTarget === "chat");
     }
     function renderJumpHotkey(spec) {
       const btn = $("btn-jump-hotkey-rec");
       if (!btn) return;
-      btn.textContent = spec ? spec : "已禁用（点击录制）";
-      btn.style.borderColor = recordingTarget === "jump" ? "#8be9fd" : "";
+      btn.textContent = spec ? spec : "未设置";
+      btn.classList.toggle("recording", recordingTarget === "jump");
     }
 
     function codeToKeyName(e) {
@@ -937,8 +1534,8 @@
       renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
       renderJumpHotkey(current.jumpHotkey ?? "Cmd+.");
       if (recordingTarget === "boss") {
-        $("btn-hotkey-rec").textContent = "请按组合键 (Esc取消)…";
-        $("btn-hotkey-rec").style.borderColor = "#8be9fd";
+        $("btn-hotkey-rec").textContent = "请按组合键…";
+        $("btn-hotkey-rec").classList.add("recording");
       } else {
         renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
       }
@@ -954,8 +1551,8 @@
       renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
       renderJumpHotkey(current.jumpHotkey ?? "Cmd+.");
       if (recordingTarget === "chat") {
-        $("btn-chat-hotkey-rec").textContent = "请按组合键 (Esc取消)…";
-        $("btn-chat-hotkey-rec").style.borderColor = "#8be9fd";
+        $("btn-chat-hotkey-rec").textContent = "请按组合键…";
+        $("btn-chat-hotkey-rec").classList.add("recording");
       } else {
         renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
       }
@@ -971,8 +1568,8 @@
       renderBossHotkey(current.bossHotkey ?? "Cmd+Shift+.");
       renderChatHotkey(current.chatHotkey ?? "Opt+Shift+Space");
       if (recordingTarget === "jump") {
-        $("btn-jump-hotkey-rec").textContent = "请按组合键 (Esc取消)…";
-        $("btn-jump-hotkey-rec").style.borderColor = "#8be9fd";
+        $("btn-jump-hotkey-rec").textContent = "请按组合键…";
+        $("btn-jump-hotkey-rec").classList.add("recording");
       } else {
         renderJumpHotkey(current.jumpHotkey ?? "Cmd+.");
       }
@@ -1002,7 +1599,7 @@
       if (e.altKey) mods.push("Opt");
       if (e.shiftKey) mods.push("Shift");
       if (e.metaKey) mods.push("Cmd");
-      if (mods.length === 0) return; // require at least one modifier
+      if (mods.length === 0) return;
       const spec = [...mods, keyName].join("+");
       recordingTarget = null;
       if (target === "boss") {
@@ -1060,18 +1657,18 @@
       const thEl = $("sens-therm");
       if (lidEl) {
         lidEl.textContent = typeof snap.lidAngle === "number"
-          ? `📐 开合角：${Math.round(snap.lidAngle)}°`
-          : "📐 开合角：台式/无传感";
+          ? `开合角：${Math.round(snap.lidAngle)}°`
+          : "开合角：台式或无传感";
       }
       if (brEl) {
         brEl.textContent = typeof snap.brightness === "number"
-          ? `☀️ 亮度：${Math.round(snap.brightness * 100)}%${snap.isDimAmbient ? " (暗夜微光)" : ""}`
-          : "☀️ 亮度：外接屏/未读到";
+          ? `亮度：${Math.round(snap.brightness * 100)}%${snap.isDimAmbient ? " · 暗夜" : ""}`
+          : "亮度：外接显示";
       }
       if (thEl) {
-        const thZh = { nominal: "凉爽", fair: "微温", serious: "发烫🔥", critical: "滚烫🥵" }[snap.thermalState] || snap.thermalState;
+        const thZh = { nominal: "正常", fair: "微温", serious: "偏热", critical: "高温" }[snap.thermalState] || snap.thermalState;
         const tStr = typeof snap.batteryTempC === "number" ? ` · ${snap.batteryTempC}°C` : "";
-        thEl.textContent = `🌡️ 机身：${thZh}${tStr}`;
+        thEl.textContent = `机身：${thZh}${tStr}`;
       }
     };
 
@@ -1079,10 +1676,10 @@
       const el = $("audio-status");
       if (!el) return;
       if (st === "live") {
-        el.textContent = "真音频驱动中 ✓";
+        el.textContent = "实时音频驱动中";
         el.classList.add("ok");
       } else if (st === "ready") {
-        el.textContent = "已连接（等待声音）";
+        el.textContent = "已连接，等待音频";
         el.classList.add("ok");
       } else if (st === "denied") {
         el.textContent = "未授系统音频权限";
@@ -1097,7 +1694,7 @@
       const el = $("ax-status");
       const btnReveal = $("btn-reveal-app");
       if (trusted) {
-        el.textContent = "已授权 ✓";
+        el.textContent = "已授权";
         el.classList.add("ok");
         if (btnReveal) btnReveal.style.display = "none";
       } else {
@@ -1108,14 +1705,14 @@
     };
 
     const TAG_LABELS = {
-      user: "📌 嘱咐",
-      diary: "✍️ 醺儿自记",
-      drink: "🍷 喝酒",
-      late_night: "🌙 熬夜",
-      song: "🎵 听歌",
-      milestone: "⭐ 纪念",
-      commit: "📝 记录",
-      habit: "🌿 习惯"
+      user: "嘱咐",
+      diary: "酒记",
+      drink: "喝酒",
+      late_night: "熬夜",
+      song: "听歌",
+      milestone: "纪念",
+      commit: "记录",
+      habit: "习惯"
     };
 
     function ensureModelOption(modelId) {
@@ -1173,13 +1770,13 @@
       const chips = [];
       const h = nb.habits || {};
       const topSong = (h.favoriteSongs || []).slice().sort((a, b) => (b.plays || 0) - (a.plays || 0))[0];
-      if (topSong?.title) chips.push(`🎵 常听：${topSong.title}`);
+      if (topSong?.title) chips.push(`常听：${topSong.title}`);
       const topApp = Object.entries(h.recentApps || {}).sort((a, b) => b[1] - a[1])[0];
-      if (topApp?.[0]) chips.push(`🖥️ 常开：${topApp[0]}`);
+      if (topApp?.[0]) chips.push(`常开：${topApp[0]}`);
       const topProj = Object.entries(h.recentProjects || {}).sort((a, b) => (b[1]?.count || 0) - (a[1]?.count || 0))[0];
-      if (topProj?.[0]) chips.push(`🗂️ 最近：${topProj[0]}`);
+      if (topProj?.[0]) chips.push(`最近项目：${topProj[0]}`);
       const topModel = Object.entries(h.favoriteModels || {}).sort((a, b) => b[1] - a[1])[0];
-      if (topModel?.[0]) chips.push(`🐦 常用：${topModel[0]}`);
+      if (topModel?.[0]) chips.push(`常用模型：${topModel[0]}`);
       for (const txt of chips) {
         const span = document.createElement("span");
         span.className = "habit-chip";
@@ -1217,13 +1814,13 @@
         const timeTxt = Number.isNaN(dt.getTime())
           ? nb.maintenance.lastGcDate || ""
           : `${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
-        maintEl.textContent = `🧹 上次整理（${timeTxt}）：${nb.maintenance.lastSummary || "小酒本很整洁"} · 每日自动回收`;
+        maintEl.textContent = `上次整理（${timeTxt}）：${nb.maintenance.lastSummary || "小酒本已整理"} · 每日自动回收`;
       }
 
       const listEl = $("note-list");
       const notes = Array.isArray(nb.notes) ? nb.notes.slice().reverse() : [];
       if (notes.length === 0) {
-        listEl.innerHTML = `<div class="note-empty">小酒本还是空白的，跟醺儿多待一会儿或写一条嘱咐吧 🍷</div>`;
+        listEl.innerHTML = `<div class="note-empty">小酒本目前为空，多和醺儿互动或记下一条嘱咐吧</div>`;
         return;
       }
       listEl.innerHTML = "";
@@ -1256,7 +1853,7 @@
       el.style.display = "inline-block";
       const pct = cs.lastHitRatePct ?? 0;
       const lat = cs.lastLatencyMs ? `${(cs.lastLatencyMs / 1000).toFixed(2)}s` : "--";
-      el.textContent = `⚡ KV 命中 ${pct.toFixed(1)}% · ${lat} · 会话 ${cs.sessionTurns}/${cs.maxSessionTurns} 轮`;
+      el.textContent = `KV 命中 ${pct.toFixed(1)}% · ${lat} · ${cs.sessionTurns}/${cs.maxSessionTurns} 轮`;
       el.classList.toggle("ok", pct >= 75);
     }
 
@@ -1300,7 +1897,7 @@
     $("btn-reflect-mem").addEventListener("click", async () => {
       const btn = $("btn-reflect-mem");
       btn.disabled = true;
-      btn.textContent = "✍️ 醺儿正在翻小酒本…";
+      btn.textContent = "正在整理酒记…";
       try {
         const res = await fetch("/memory/reflect", {
           method: "POST",
@@ -1315,13 +1912,13 @@
         }
       } finally {
         btn.disabled = false;
-        btn.textContent = "✍️ 让醺儿写一条酒记";
+        btn.textContent = "写一条酒记";
       }
     });
     $("btn-consolidate-mem").addEventListener("click", async () => {
       const btn = $("btn-consolidate-mem");
       btn.disabled = true;
-      btn.textContent = "🧹 正在整理去重与蒸馏…";
+      btn.textContent = "正在整理…";
       try {
         const res = await fetch("/memory/consolidate", {
           method: "POST",
@@ -1334,7 +1931,7 @@
         if (data?.ok) flashSaved();
       } finally {
         btn.disabled = false;
-        btn.textContent = "🧹 整理小酒本";
+        btn.textContent = "整理小酒本";
       }
     });
     $("btn-clear-auto").addEventListener("click", async () => {
@@ -1354,7 +1951,7 @@
       const btn = $("btn-test-llm");
       const box = $("llm-preview");
       btn.disabled = true;
-      btn.textContent = "✨ 醺儿正在想说什么…";
+      btn.textContent = "正在生成…";
       box.classList.remove("err");
       try {
         const res = await fetch("/llm/test", {
@@ -1364,20 +1961,20 @@
         });
         const data = await res.json();
         if (data?.ok && data.line) {
-          box.textContent = `🍷 醺儿：「${data.line}」`;
+          box.textContent = `醺儿：「${data.line}」`;
           box.classList.add("show");
           if (data.cacheStats) renderCacheStats(data.cacheStats);
           void loadNotebook();
         } else {
-          box.textContent = `⚠️ ${data?.error || "生成失败，请检查本机 Magpie 或模型配置"}`;
+          box.textContent = data?.error || "生成失败，请检查本机 Magpie 或模型配置";
           box.classList.add("show", "err");
         }
       } catch (err) {
-        box.textContent = `⚠️ 请求失败：${err}`;
+        box.textContent = `请求失败：${err}`;
         box.classList.add("show", "err");
       } finally {
         btn.disabled = false;
-        btn.textContent = "✨ 让醺儿随口说一句";
+        btn.textContent = "让醺儿随口说一句";
       }
     });
 
@@ -1404,7 +2001,7 @@
           const g = data.gallery;
           const rl = g.roulette || { wins: 0, losses: 0 };
           $("bar-summary-sub").textContent =
-            `已解锁 ${g.unlockedCount}/${g.totalCount} 张表情 · ${g.unlockedAchievementCount}/${(g.achievements || []).length} 项成就 · 轮盘战绩 ${rl.wins || 0}胜 ${rl.losses || 0}负`;
+            `已解锁 ${g.unlockedCount}/${g.totalCount} 张表情 · ${g.unlockedAchievementCount}/${(g.achievements || []).length} 项成就 · 轮盘 ${rl.wins || 0} 胜 ${rl.losses || 0} 负`;
         }
       } catch {}
     }

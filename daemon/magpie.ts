@@ -19,6 +19,7 @@ export interface MagpieRequestRow {
   errorType: string;
   errorMessage: string;
   session: string;
+  upstreamStop: string;
 }
 
 export interface MagpieLowQuota {
@@ -170,6 +171,7 @@ export async function pollMagpieRecentUsage(windowStr = "10m"): Promise<MagpieRe
   const iErrMsg = idx("error_message");
   const iSession = idx("session");
   const iReqId = idx("request_id");
+  const iStop = idx("upstream_stop");
 
   const rows: MagpieRequestRow[] = [];
   for (let r = 1; r < lines.length; r++) {
@@ -193,6 +195,7 @@ export async function pollMagpieRecentUsage(windowStr = "10m"): Promise<MagpieRe
     const errorMessage = (c[iErrMsg] || "").trim();
     const session = (c[iSession] || "").trim();
     const reqId = (c[iReqId] || "").trim();
+    const upstreamStop = iStop >= 0 ? (c[iStop] || "").trim().toLowerCase() : "";
 
     const key = reqId || `${timeStr}|${agent}|${session}|${inputTokens}|${outputTokens}|${durationMs}`;
     rows.push({
@@ -211,7 +214,8 @@ export async function pollMagpieRecentUsage(windowStr = "10m"): Promise<MagpieRe
       isError,
       errorType,
       errorMessage,
-      session
+      session,
+      upstreamStop
     });
   }
 

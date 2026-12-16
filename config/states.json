@@ -1,7 +1,7 @@
 {
   "port": 19527,
   "sedentaryMinutes": 45,
-  "longThinkingSeconds": 15,
+  "longThinkingSeconds": 45,
   "bac": {
     "tokensPerPercent": 45000,
     "tipsyThreshold": 35,
