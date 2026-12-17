@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "fan-soule-mem-test-"));
-process.env.FAN_SOULE_DATA_DIR = tempDir;
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "pipi-boy-mem-test-"));
+process.env.PIPI_BOY_DATA_DIR = tempDir;
 
 const mem = await import("../daemon/memory.ts");
 
@@ -52,6 +52,6 @@ describe("WineNotebook Persistence, Deduplication & Achievements", () => {
     expect(mem.evaluateAchievements().length).toBe(0);
 
     const snapshot = mem.buildSessionMemorySnapshot();
-    expect(snapshot).toContain("轮盘拼酒战绩");
+    expect(snapshot).toContain("核子轮盘战绩");
   });
 });

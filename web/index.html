@@ -3,24 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>梵醺儿 · Fan Soule</title>
+  <title>避难所小子 · Pipi-Boy</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body class="mode-kitty_bar">
   <!-- Normal bar / bottom-bezel / side-wall / dock / free stage -->
   <div id="stage">
-    <!-- Multi-agent / Herdr clones shelf ("酒桌开趴分身术") -->
+    <!-- Multi-agent / Herdr clones shelf ("避难所小队分身术") -->
     <div id="clones-bar" aria-label="Active Agents"></div>
 
-    <!-- Main Fan Xun'er anchor -->
+    <!-- Main Vault Boy anchor -->
     <div id="main-pet-wrap">
-      <!-- Upright overlays (bubble / music pill / ethanol card) -->
+      <!-- Upright overlays (bubble / music pill / rads card) -->
       <div id="pet-overlays">
         <div id="bubble" class="hidden">
           <span id="bubble-text"></span>
         </div>
 
-        <div id="music-pill" class="hidden hit-target" title="正在播放 · 点击控制音乐">
+        <div id="music-pill" class="hidden hit-target" title="钻石城电台正在播放 · 点击切歌">
           <div class="eq-bars" aria-hidden="true">
             <span></span><span></span><span></span>
           </div>
@@ -31,7 +31,7 @@
           <button id="btn-music-next" class="music-btn" type="button" title="下一首">⏭</button>
         </div>
 
-        <div id="timer-pill" class="hidden hit-target" title="轻量气泡倒计时">
+        <div id="timer-pill" class="hidden hit-target" title="Pip-Boy 倒计时">
           <span class="timer-icon">⏱</span>
           <span id="timer-countdown">00:00</span>
           <span id="timer-label"></span>
@@ -46,31 +46,31 @@
         </div>
 
         <form id="chat-bar" class="hidden hit-target" autocomplete="off">
-          <input id="chat-input" type="text" maxlength="220" placeholder="跟醺儿说一句…（定倒计时/切歌/记事/闲聊）" />
+          <input id="chat-input" type="text" maxlength="220" placeholder="跟避难所小子说一句…（定倒计时/切歌/记事/闲聊）" />
           <button id="btn-chat-send" type="submit" title="发送 (Enter)">↵</button>
         </form>
 
-        <div id="ethanol-card" class="hidden" title="点击 /compact 或点我醒酒">
-          <img id="ethanol-img" src="/assets/gifs/fan_62.jpg" alt="生命之水" />
-          <div class="ethanol-tag">生命之水 99.5% · 该醒酒了!</div>
+        <div id="ethanol-card" class="hidden" title="点击 /compact 或点我注射消辐宁">
+          <img id="ethanol-img" src="/assets/gifs/pip_62.gif" alt="核子可乐·量子" />
+          <div class="ethanol-tag">核子可乐·量子 99.5% · 快扎消辐宁!</div>
         </div>
 
-        <!-- Mini-TV easter egg for fan_59.gif (opaque pink-bg chibi dance clip) -->
-        <div id="dance-tv" class="hidden hit-target" title="点击关闭小电视">
+        <!-- Mini-TV easter egg for pip_59.gif (Vault-Tec Breakdance) -->
+        <div id="dance-tv" class="hidden hit-target" title="点击关闭避难所舞厅">
           <div class="dance-tv-bar">
-            <span>📺 梵醺儿跳舞时间</span>
+            <span>📺 避难所霹雳舞厅</span>
             <button id="btn-dance-close" type="button" title="关闭">×</button>
           </div>
-          <img id="dance-tv-img" src="" alt="梵醺儿跳舞" draggable="false" />
+          <img id="dance-tv-img" src="" alt="避难所小子霹雳舞" draggable="false" />
         </div>
       </div>
 
       <!-- Main pet interactive container -->
-      <div id="main-pet" class="hit-target" title="单击戳梵醺儿 · 双击藏猫猫干杯 · 拖拽移动 · 右键酒单">
+      <div id="main-pet" class="hit-target" title="单击互动 · 双击大拇指点赞 · 拖拽移动 · 右键废土补给">
         <!-- Hover mini HUD -->
         <div id="hud">
           <div class="hud-row">
-            <span class="hud-label">🍷 醉酒度</span>
+            <span class="hud-label">☢️ RADS 辐射</span>
             <span id="hud-bac-val">0%</span>
           </div>
           <div class="bac-track">
@@ -79,27 +79,27 @@
           <div class="hud-meta">
             <span id="hud-ctx">Ctx --</span>
             <span id="hud-sit">⏱ 0m</span>
-            <span id="hud-state-badge">待机</span>
+            <span id="hud-state-badge">站岗</span>
           </div>
           <div id="hud-magpie" class="hud-magpie hidden">
-            <span id="hud-magpie-model">🐦 Magpie</span>
+            <span id="hud-magpie-model">📻 Magpie</span>
             <span id="hud-magpie-cost">$0.00</span>
           </div>
-          <button id="btn-hud-bar" class="hud-bar-btn" type="button" title="直接升起万魔殿吧台，和醺儿面对面轮盘拼酒！">🍸 升起吧台 · 拼酒</button>
+          <button id="btn-hud-bar" class="hud-bar-btn" type="button" title="升起避难所核子吧台，和避难所小子来局核子轮盘！">🥤 升起核子吧台 · 对赌</button>
         </div>
 
         <!-- Particle burst layer -->
         <div id="particles"></div>
 
-        <!-- Horizon-clipped viewport so flat-cut half-body waist NEVER floats exposed! -->
+        <!-- Clean viewport for full-body colored Vault Boy sprites -->
         <div id="pet-clip">
           <div id="pet-rig">
-            <img id="pet-sprite" src="/assets/gifs/fan_33.gif" alt="梵醺儿" draggable="false" />
+            <img id="pet-sprite" src="/assets/gifs/pip_33.gif" alt="避难所小子" draggable="false" />
             <canvas id="pet-canvas" class="hidden" aria-hidden="true"></canvas>
           </div>
         </div>
 
-        <!-- Sleek mini neon bar counter shelf (shown ONLY in free-floating drag mode!) -->
+        <!-- Sleek Vault-Tec blue & gold platform shelf (shown ONLY in free-floating drag mode!) -->
         <div id="bar-ledge" aria-hidden="true">
           <span class="ledge-glow"></span>
         </div>
@@ -107,120 +107,120 @@
     </div>
   </div>
 
-  <!-- In-Overlay Pandemonium Bar Counter ("万魔殿吧台 · 轮盘拼酒" — directly replicates the game!) -->
+  <!-- In-Overlay Vault-Tec Nuka-Bar Counter ("避难所核子吧台 · 轮盘对赌") -->
   <div id="bar-stage" class="hidden">
     <div id="bar-top-controls" class="hit-target">
       <div class="bar-mode-tabs">
-        <button id="btn-bar-tab-duel" class="bar-tab active" type="button">🥃 轮盘拼酒</button>
-        <button id="btn-bar-tab-decide" class="bar-tab" type="button">🔮 决断转盘</button>
+        <button id="btn-bar-tab-duel" class="bar-tab active" type="button">☢️ 核子轮盘</button>
+        <button id="btn-bar-tab-decide" class="bar-tab" type="button">🎰 S.P.E.C.I.A.L. 转盘</button>
       </div>
       <span id="bar-career-badge" class="bar-career-badge">0胜 0负</span>
       <div class="bar-top-right">
-        <button id="btn-bar-gallery" class="bar-mini-btn" type="button" title="63张表情图鉴与酒馆成就">🖼️</button>
+        <button id="btn-bar-gallery" class="bar-mini-btn" type="button" title="63张彩色避难所小子图鉴与成就">🖼️</button>
         <button id="btn-bar-close" class="bar-mini-btn bar-close-btn" type="button" title="收起吧台">×</button>
       </div>
     </div>
 
-    <!-- Dealer speech bubble floating right above Fan Soule -->
+    <!-- Dealer speech bubble floating right above Vault Boy -->
     <div id="bar-speech" class="hit-target">
-      <span id="bar-speech-text">达令～坐到万魔殿吧台对面来，陪我喝一局轮盘拼酒嘛♪</span>
+      <span id="bar-speech-text">居民！坐到避难所核子吧台对面来，一起玩局核子轮盘赢瓶盖吧！👍</span>
     </div>
 
-    <!-- Middle Stage: Left Player Wing | Center Fan Soule behind counter | Right Demon Wing -->
+    <!-- Middle Stage: Left Player Wing | Center Vault Boy behind counter | Right Vault Boy Stats -->
     <div id="bar-actors">
-      <!-- Left: Darling HP + Items -->
+      <!-- Left: Dweller HP + Items -->
       <div id="bar-wing-left" class="bar-wing hit-target">
         <div class="wing-head">
-          <span>🧑 达令</span>
+          <span>🧑 居民</span>
           <span id="bar-user-turn" class="wing-turn hidden">出手</span>
         </div>
         <div id="bar-user-hp" class="wing-hearts">❤️❤️❤️</div>
-        <div class="wing-sub">酒桌道具</div>
+        <div class="wing-sub">废土道具</div>
         <div id="bar-user-items" class="wing-items"></div>
       </div>
 
-      <!-- Center: Transparent Full-Scale Fan Soule sitting behind the bar counter -->
+      <!-- Center: Transparent Full-Scale Vault Boy behind the Vault-Tec bar counter -->
       <div id="bar-dealer-wrap" class="hit-target">
         <div id="bar-aura" aria-hidden="true"></div>
         <div id="bar-particles"></div>
-        <img id="bar-toss-fx" class="hidden" src="/assets/gifs/fan_55.gif" alt="" draggable="false" />
+        <img id="bar-toss-fx" class="hidden" src="/assets/gifs/pip_55.gif" alt="" draggable="false" />
         <div id="bar-dealer-clip">
-          <img id="bar-pet-sprite" src="/assets/gifs/fan_32.gif" alt="梵醺儿荷官" draggable="false" />
+          <img id="bar-pet-sprite" src="/assets/gifs/pip_32.gif" alt="避难所小子荷官" draggable="false" />
         </div>
       </div>
 
-      <!-- Right: Fan Soule HP + BAC + Pet Items -->
+      <!-- Right: Vault Boy HP + RADS + Items -->
       <div id="bar-wing-right" class="bar-wing hit-target">
         <div class="wing-head">
-          <span>😈 醺儿</span>
-          <span id="bar-pet-turn" class="wing-turn hidden">思考…</span>
+          <span>👍 小子</span>
+          <span id="bar-pet-turn" class="wing-turn hidden">演算…</span>
         </div>
-        <div id="bar-pet-hp" class="wing-hearts">😈😈😈</div>
+        <div id="bar-pet-hp" class="wing-hearts">⚡⚡⚡</div>
         <div class="wing-bac-row">
-          <span>🍷 BAC</span>
+          <span>☢️ RADS</span>
           <strong id="bar-bac-val">0%</strong>
         </div>
         <div class="wing-bac-track"><div id="bar-bac-fill"></div></div>
-        <div id="bar-pet-items-badge" class="wing-sub" style="margin-top:5px;">🎒 醺儿道具：0</div>
+        <div id="bar-pet-items-badge" class="wing-sub" style="margin-top:5px;">🎒 小子道具：0</div>
       </div>
     </div>
 
-    <!-- Foreground 3D Perspective Pandemonium Bar Counter Tabletop -->
+    <!-- Foreground 3D Perspective Vault-Tec Bar Counter Tabletop -->
     <div id="bar-counter" class="hit-target">
       <div class="counter-neon-rail" aria-hidden="true"></div>
 
-      <!-- View 1: Drinking Roulette Table -->
+      <!-- View 1: Nuka-Roulette Table -->
       <div id="bar-duel-view">
         <div class="counter-status-row">
-          <span id="bar-round-label" class="counter-round">🍷 万魔殿吧台 · 待开局</span>
+          <span id="bar-round-label" class="counter-round">☢️ 避难所核子吧台 · 待开局</span>
           <div class="counter-shells">
-            <span id="bar-cnt-live" class="sh-live">🔥 烈酒 -</span>
-            <span id="bar-cnt-blank" class="sh-blank">🧊 清水 -</span>
+            <span id="bar-cnt-live" class="sh-live">☢️ 强辐射 -</span>
+            <span id="bar-cnt-blank" class="sh-blank">💧 纯净水 -</span>
           </div>
         </div>
 
-        <!-- Shot Glasses lined up on the wooden tabletop -->
+        <!-- Nuka Bottles lined up on the Vault-Tec counter -->
         <div id="bar-cups-row"></div>
 
         <!-- Start OR Duel Actions -->
         <div id="bar-start-wrap">
-          <button id="btn-bar-start" class="bar-cta-btn" type="button">🎲 坐上吧台 · 开一局轮盘拼酒</button>
+          <button id="btn-bar-start" class="bar-cta-btn" type="button">🎲 坐上吧台 · 开一局核子轮盘</button>
         </div>
 
         <div id="bar-action-wrap" class="hidden">
           <button id="btn-bar-self" class="bar-play-btn self" type="button">
-            <span>🥃 自己干了</span>
-            <small>喝到清水 · 连击回合</small>
+            <span>🥤 自己干了</span>
+            <small>喝到纯净水 · 连击回合</small>
           </button>
           <button id="btn-bar-pet" class="bar-play-btn pet" type="button">
-            <span>🍷 敬给醺儿</span>
-            <small>命中烈酒 · 灌晕涨BAC</small>
+            <span>☢️ 递给小子</span>
+            <small>命中强辐射 · 涨 RADS 扣 HP</small>
           </button>
         </div>
 
-        <div id="bar-outcome">点击「坐上吧台」由醺儿亲自抛杯装酒（酒杯与醉态实时联动！）</div>
+        <div id="bar-outcome">点击「坐上吧台」由避难所小子抛瓶装填（瓶子与辐射状态实时联动！）</div>
       </div>
 
-      <!-- View 2: Compact Decision Wheel right on the Bar Counter -->
+      <!-- View 2: Compact S.P.E.C.I.A.L. Decision Wheel right on the Bar Counter -->
       <div id="bar-decide-view" class="hidden">
         <div class="decide-layout">
           <div class="decide-wheel-box">
             <div class="decide-pointer"></div>
             <svg id="bar-wheel-svg" viewBox="0 0 200 200"></svg>
-            <div class="decide-hub">🍷</div>
+            <div class="decide-hub">👍</div>
           </div>
           <div class="decide-form">
             <div class="decide-presets">
               <button class="dec-chip" data-preset="dinner" type="button">🍜吃啥</button>
-              <button class="dec-chip" data-preset="code" type="button">💻重构</button>
+              <button class="dec-chip" data-preset="code" type="button">🔧重构</button>
               <button class="dec-chip" data-preset="rest" type="button">🌙睡觉</button>
-              <button class="dec-chip" data-preset="drink" type="button">🍸点酒</button>
+              <button class="dec-chip" data-preset="drink" type="button">🥤补给</button>
             </div>
             <textarea id="bar-dec-options" class="dec-area" placeholder="每行一个选项（2~8个）">火锅
 烧烤
 日料拉面
 轻食沙拉</textarea>
-            <button id="btn-bar-spin" class="bar-cta-btn compact" type="button">🔮 转动吧台轮盘拍板</button>
+            <button id="btn-bar-spin" class="bar-cta-btn compact" type="button">🎰 转动 S.P.E.C.I.A.L. 转盘拍板</button>
           </div>
         </div>
         <div id="bar-dec-verdict" class="dec-verdict hidden"></div>
@@ -228,49 +228,49 @@
     </div>
   </div>
 
-  <!-- Grounded anti-sedentary tactical wiggle along window/screen rim (NEVER floating in mid-air!) -->
+  <!-- Grounded anti-sedentary workout patrol along window/screen rim -->
   <div id="wiggle-overlay" class="hidden">
     <div id="wiggle-runner" class="hit-target">
       <div id="wiggle-bubble">
-        <div id="wiggle-text">坐太久啦！醺儿沿着底边蠕动提醒——快起身喝水拉伸！</div>
+        <div id="wiggle-text">避难所防久坐操播报！小子已经开始跳绳啦——快起身喝水拉伸！</div>
         <div class="wiggle-actions">
-          <button id="btn-wiggle-drink" type="button">🥂 干杯！我喝水了</button>
-          <button id="btn-wiggle-snooze" type="button">⏳ 再苟 10 分钟</button>
+          <button id="btn-wiggle-drink" type="button">💧 喝水拉伸完成！</button>
+          <button id="btn-wiggle-snooze" type="button">⏳ 再延 10 分钟</button>
         </div>
       </div>
       <div id="wiggle-clip">
-        <img id="wiggle-sprite" src="/assets/gifs/fan_56.gif" alt="梵醺儿战术蠕动" draggable="false" />
+        <img id="wiggle-sprite" src="/assets/gifs/pip_58.gif" alt="避难所小子跳绳防久坐" draggable="false" />
       </div>
     </div>
   </div>
 
   <!-- Right-click custom context menu -->
   <div id="context-menu" class="hidden hit-target">
-    <div class="menu-header">🍷 梵醺儿酒单</div>
-    <button data-action="drink">🍷 倒一杯 (+12% BAC)</button>
-    <button data-action="ethanol">🧪 灌生命之水 (99.5%!)</button>
-    <button data-action="sober">💧 喝水醒酒 / 重置久坐</button>
-    <button data-action="chat_random">✨ 让醺儿随口说一句</button>
-    <button data-action="wiggle">🐛 触发防久坐边缘蠕动</button>
-    <button data-action="dance_tv">📺 看梵醺儿跳舞 (小电视)</button>
-    <button data-action="crawl_toggle">🐛 开关闲时沿边蠕动</button>
+    <div class="menu-header">👍 避难所废土补给</div>
+    <button data-action="drink">🥤 开一瓶核子可乐 (+12% RADS)</button>
+    <button data-action="ethanol">☢️ 灌核子可乐·量子 (99.5%!)</button>
+    <button data-action="sober">💉 注射消辐宁 / 重置久坐</button>
+    <button data-action="chat_random">📻 让小子复古播报一句</button>
+    <button data-action="wiggle">🏃 触发防久坐跳绳巡逻</button>
+    <button data-action="dance_tv">📺 避难所霹雳舞厅 (小电视)</button>
+    <button data-action="crawl_toggle">🐈 开关闲时携黑猫巡逻</button>
     <div class="menu-sep"></div>
-    <button data-action="music_toggle">🎵 开关音乐联动</button>
+    <button data-action="music_toggle">📻 开关钻石城电台联动</button>
     <button data-action="music_next">⏭ 切下一首歌</button>
     <div class="menu-sep"></div>
     <div class="menu-sublabel">停靠模式</div>
-    <button data-mode="focused">🎯 跟随聚焦对话框 (爬上蠕动)</button>
-    <button data-mode="kitty">🍺 仅贴 Kitty 酒桌</button>
+    <button data-mode="focused">🎯 跟随聚焦对话框 (站立巡逻)</button>
+    <button data-mode="kitty">🖥️ 仅贴 Kitty 终端</button>
     <button data-mode="edge_right">🧱 右边缘横向探头</button>
     <button data-mode="dock_bottom">⚓ 底部 Dock 上沿</button>
-    <button data-mode="free">🪽 自由小酒台</button>
+    <button data-mode="free">🪽 自由避难所展台</button>
     <div class="menu-sep"></div>
     <div class="menu-sublabel">全屏策略（零穿帮）</div>
-    <button data-fs="bottom_peek">👀 全屏：底边缩头探头</button>
+    <button data-fs="bottom_peek">👀 全屏：底边探头站岗</button>
     <button data-fs="side_peek">🧱 全屏：右侧 90° 贴墙探头</button>
     <button data-fs="hide">🫥 全屏：自动隐身</button>
     <div class="menu-sep"></div>
-    <button data-action="open_settings">📓 小酒本 & 偏好设置…</button>
+    <button data-action="open_settings">📓 避难所日志 & 偏好设置…</button>
   </div>
 
   <script src="/gif-player.js"></script>

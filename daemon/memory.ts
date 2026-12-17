@@ -73,8 +73,8 @@ export interface WineNotebook {
 }
 
 const ROOT = path.resolve(import.meta.dir, "..");
-const DATA_DIR = process.env.FAN_SOULE_DATA_DIR
-  ? path.resolve(process.env.FAN_SOULE_DATA_DIR)
+const DATA_DIR = (process.env.PIPI_BOY_DATA_DIR || process.env.FAN_SOULE_DATA_DIR)
+  ? path.resolve((process.env.PIPI_BOY_DATA_DIR || process.env.FAN_SOULE_DATA_DIR)!)
   : path.join(ROOT, "config");
 const MEMORY_PATH = path.join(DATA_DIR, "memory.json");
 
@@ -91,7 +91,7 @@ function nowStamp(d = new Date()): string {
   return `${todayStr(d)} ${hh}:${mm}`;
 }
 
-const STARTER_GIFS = ["fan_33.gif", "fan_34.gif", "fan_35.gif", "fan_42.gif"];
+const STARTER_GIFS = ["pip_33.gif", "pip_34.gif", "pip_35.gif", "pip_42.gif"];
 
 // macOS system prompts, auth sheets & utility daemons that should NEVER pollute habit memory
 const IGNORED_NOISE_APPS = new Set([
@@ -110,6 +110,9 @@ const IGNORED_NOISE_APPS = new Set([
   "autofill",
   "spotlight",
   "dock",
+  "pipiboy",
+  "哔哔小子桌宠",
+  "避难所小子",
   "fansoule",
   "梵醺儿桌宠",
   "system settings",
@@ -227,13 +230,13 @@ function loadNotebook(): WineNotebook {
       };
       // Retroactively seed obvious past unlocks if migrating from older memory.json
       if (loaded.stats.totalDrinks > 0) {
-        for (const g of ["fan_03.gif", "fan_08.gif"]) if (!loaded.collection.seenGifs.includes(g)) loaded.collection.seenGifs.push(g);
+        for (const g of ["pip_03.gif", "pip_06.gif"]) if (!loaded.collection.seenGifs.includes(g)) loaded.collection.seenGifs.push(g);
       }
       if (loaded.stats.totalLifeWaterShots > 0) {
-        for (const g of ["fan_01.gif", "fan_62.jpg"]) if (!loaded.collection.seenGifs.includes(g)) loaded.collection.seenGifs.push(g);
+        for (const g of ["pip_01.gif", "pip_62.gif"]) if (!loaded.collection.seenGifs.includes(g)) loaded.collection.seenGifs.push(g);
       }
       if (loaded.stats.totalPats > 0) {
-        for (const g of ["fan_38.gif", "fan_48.gif"]) if (!loaded.collection.seenGifs.includes(g)) loaded.collection.seenGifs.push(g);
+        for (const g of ["pip_38.gif", "pip_48.gif"]) if (!loaded.collection.seenGifs.includes(g)) loaded.collection.seenGifs.push(g);
       }
       return loaded;
     }
@@ -400,10 +403,10 @@ export function runMemoryGarbageCollection(options: { forceDecay?: boolean } = {
   let expiredNotes = 0;
   const patternBucketKey = (n: MemoryNote): string | null => {
     if (n.tag === "user" || n.tag === "diary") return null;
-    if (n.tag === "drink" && n.text.includes("生命之水")) return "drink:lifewater_count";
+    if (n.tag === "drink" && (n.text.includes("核子可乐·量子") || n.text.includes("生命之水"))) return "drink:lifewater_count";
     if (n.tag === "late_night") return "late_night:streak";
     if (n.tag === "commit" && n.text.includes("敷衍 commit")) return "commit:sloppy";
-    if (n.tag === "milestone" && n.text.includes("轮盘拼酒赢了醺儿")) return "milestone:roulette_win";
+    if (n.tag === "milestone" && (n.text.includes("核子轮盘赢了") || n.text.includes("轮盘拼酒赢了"))) return "milestone:roulette_win";
     return null;
   };
   const bucketLimit: Record<string, number> = {
@@ -465,7 +468,7 @@ export function runMemoryGarbageCollection(options: { forceDecay?: boolean } = {
     if (expiredNotes > 0) bits.push(`回收 ${expiredNotes} 条过期记录`);
     if (cleanedApps > 0) bits.push(`清理 ${cleanedApps} 个噪音应用`);
     if (shouldDecay) bits.push("习惯权重已刷新");
-    notebook.maintenance.lastSummary = bits.length > 0 ? bits.join(" · ") : "小酒本很整洁，无需删减";
+    notebook.maintenance.lastSummary = bits.length > 0 ? bits.join(" · ") : "避难所日志很整洁，无需删减";
     scheduleSave();
   }
 
@@ -599,7 +602,7 @@ export function recordDrink(isLifeWater = false) {
   if (isLifeWater) {
     notebook.stats.totalLifeWaterShots += 1;
     if (notebook.stats.totalLifeWaterShots % 3 === 1) {
-      addMemoryNote("drink", `又被灌了一瓶 99.5% 生命之水（累计 ${notebook.stats.totalLifeWaterShots} 瓶）`);
+      addMemoryNote("drink", `又灌了一瓶 99.5% 核子可乐·量子（累计 ${notebook.stats.totalLifeWaterShots} 瓶）`);
     }
   } else {
     notebook.stats.totalDrinks += 1;
@@ -670,13 +673,13 @@ export function recordRouletteResult(winner: "user" | "pet") {
       notebook.roulette.bestStreak = notebook.roulette.streak;
     }
     if (notebook.roulette.wins === 1 || notebook.roulette.streak === 3) {
-      addMemoryNote("milestone", `万魔殿轮盘拼酒赢了醺儿（累计 ${notebook.roulette.wins} 胜，连胜 ${notebook.roulette.streak} 局）`);
+      addMemoryNote("milestone", `避难所核子轮盘赢了小子（累计 ${notebook.roulette.wins} 胜，连胜 ${notebook.roulette.streak} 局）`);
     }
   } else {
     notebook.roulette.losses += 1;
     notebook.roulette.streak = 0;
     if (notebook.roulette.losses === 1) {
-      addMemoryNote("drink", "轮盘拼酒被醺儿灌翻了，差点把灵魂押在万魔殿");
+      addMemoryNote("drink", "核子轮盘被避难所小子灌爆辐射值，贡献了今日瓶盖");
     }
   }
   scheduleSave();
@@ -686,7 +689,7 @@ export function recordRouletteDecision(choice: string) {
   touchToday();
   notebook.roulette.decisions += 1;
   if (notebook.roulette.decisions <= 3 || notebook.roulette.decisions % 5 === 0) {
-    addMemoryNote("habit", `用万魔殿轮盘替达令决断了「${choice.slice(0, 22)}」`);
+    addMemoryNote("habit", `用 S.P.E.C.I.A.L. 转盘替居民拍板了「${choice.slice(0, 22)}」`);
   }
   scheduleSave();
 }
@@ -747,11 +750,11 @@ export function buildSessionMemorySnapshot(): string {
   touchToday();
   const parts: string[] = [];
   const s = notebook.stats;
-  parts.push(`相伴第${s.totalDays}天，累计共饮${s.totalDrinks}杯、生命之水${s.totalLifeWaterShots}瓶、摸头${s.totalPats}次。`);
+  parts.push(`避难所值班第${s.totalDays}天，累计共饮核子可乐${s.totalDrinks}瓶、量子可乐${s.totalLifeWaterShots}瓶、互动摸头${s.totalPats}次。`);
 
   const rl = notebook.roulette;
   if (rl.wins + rl.losses > 0) {
-    parts.push(`轮盘拼酒战绩：达令赢${rl.wins}局、醺儿赢${rl.losses}局（最高连胜${rl.bestStreak}）。`);
+    parts.push(`核子轮盘战绩：居民赢${rl.wins}局、小子赢${rl.losses}局（最高连胜${rl.bestStreak}）。`);
   }
 
   if (s.lateNightStreak >= 1 && s.lastLateNightDate) {
@@ -788,7 +791,7 @@ export function buildSessionMemorySnapshot(): string {
   }
 
   if (notebook.profile.length > 0) {
-    parts.push("长期达令画像（沉淀记忆）：\n" + notebook.profile.map((p) => `- ${p}`).join("\n"));
+    parts.push("居民长期档案（沉淀记忆）：\n" + notebook.profile.map((p) => `- ${p}`).join("\n"));
   }
 
   const userNotes = notebook.notes.filter((n) => n.tag === "user").slice(-6);
@@ -796,7 +799,7 @@ export function buildSessionMemorySnapshot(): string {
   const autoNotes = notebook.notes.filter((n) => n.tag !== "user" && n.tag !== "diary").slice(-3);
   const pinned = [...userNotes, ...diaryNotes, ...autoNotes];
   if (pinned.length > 0) {
-    parts.push("小酒本记忆：\n" + pinned.map((n) => `- [${n.date}] ${n.text}`).join("\n"));
+    parts.push("避难所日志记忆：\n" + pinned.map((n) => `- [${n.date}] ${n.text}`).join("\n"));
   }
 
   if (notebook.recentSpoken.length > 0) {

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Fan Soule (梵醺儿桌宠) Git post-commit hook
+# Pipi-Boy (避难所小子桌宠) Git post-commit hook
 # Sends commit message & diff stats to local daemon for roasts/cheers.
 
-PORT="${FAN_SOULE_PORT:-19527}"
+PORT="${PIPI_BOY_PORT:-19528}"
 MSG="$(git log -1 --pretty=%s 2>/dev/null || echo "")"
 STAT="$(git show --shortstat --format="" HEAD 2>/dev/null || echo "")"
 FILES="$(git show --name-only --format="" HEAD 2>/dev/null | head -n 4 | tr '\n' ',' | sed 's/,$//')"

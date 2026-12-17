@@ -2,7 +2,7 @@
 set -euo pipefail
 
 RAW_BASE="${FAN_SOULE_RAW_URL:-https://raw.githubusercontent.com/wakaka6/fan-soule/main/integrations}"
-INSTALL_DIR="${FAN_SOULE_INTEGRATIONS_DIR:-$HOME/Library/Application Support/FanSoule/integrations}"
+INSTALL_DIR="${PIPI_BOY_INTEGRATIONS_DIR:-$HOME/Library/Application Support/PipiBoy/integrations}"
 
 SCRIPT_SOURCE="${BASH_SOURCE[0]:-}"
 LOCAL_DIR=""
@@ -13,7 +13,7 @@ if [[ -n "$SCRIPT_SOURCE" && -f "$SCRIPT_SOURCE" ]]; then
   fi
 fi
 
-echo "Installing Fan Soule integrations..."
+echo "Installing Pipi-Boy integrations..."
 
 if [[ -n "$LOCAL_DIR" ]]; then
   INTEGRATIONS_DIR="$LOCAL_DIR"
@@ -43,8 +43,8 @@ GIT_HOOK="$INTEGRATIONS_DIR/git/post-commit"
 # 1. pi extension
 if [[ -d "$HOME/.pi/agent" ]]; then
   mkdir -p "$HOME/.pi/agent/extensions"
-  ln -sf "$BRIDGE" "$HOME/.pi/agent/extensions/fan-soule.ts"
-  echo "  [OK] Linked pi extension  -> ~/.pi/agent/extensions/fan-soule.ts"
+  ln -sf "$BRIDGE" "$HOME/.pi/agent/extensions/pipi-boy.ts"
+  echo "  [OK] Linked pi extension  -> ~/.pi/agent/extensions/pipi-boy.ts"
 else
   echo "  [SKIP] ~/.pi/agent not found"
 fi
@@ -52,8 +52,8 @@ fi
 # 2. omp (oh-my-pi) extension
 if [[ -d "$HOME/.omp/agent" ]]; then
   mkdir -p "$HOME/.omp/agent/extensions"
-  ln -sf "$BRIDGE" "$HOME/.omp/agent/extensions/fan-soule.ts"
-  echo "  [OK] Linked omp extension -> ~/.omp/agent/extensions/fan-soule.ts"
+  ln -sf "$BRIDGE" "$HOME/.omp/agent/extensions/pipi-boy.ts"
+  echo "  [OK] Linked omp extension -> ~/.omp/agent/extensions/pipi-boy.ts"
 else
   echo "  [SKIP] ~/.omp/agent not found"
 fi

@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>🖼️ 梵醺儿 · 63张表情图鉴与万魔殿酒单</title>
+  <title>🖼️ 避难所小子 · 63张彩色避难所小子图鉴与废土补给</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", sans-serif;
-      background: radial-gradient(circle at top, #271836 0%, #130e1d 76%);
+      background: radial-gradient(circle at top, #18518E 0%, #0B2442 76%);
       color: #f8f8f2;
       padding: 16px 18px 26px;
       min-height: 100vh;
@@ -22,26 +22,26 @@
       gap: 12px;
       margin-bottom: 14px;
       padding-bottom: 12px;
-      border-bottom: 1px solid rgba(255, 140, 184, 0.24);
+      border-bottom: 1px solid rgba(247, 209, 23, 0.24);
     }
     .header-left { display: flex; align-items: center; gap: 12px; }
     .header-avatar {
       width: 50px;
       height: 50px;
       border-radius: 13px;
-      background: rgba(255, 121, 198, 0.14);
-      border: 1px solid rgba(255, 140, 184, 0.42);
+      background: rgba(247, 209, 23, 0.14);
+      border: 1px solid rgba(247, 209, 23, 0.42);
       object-fit: contain;
       padding: 3px;
     }
-    h1 { font-size: 16.5px; font-weight: 800; color: #ffe6f2; }
+    h1 { font-size: 16.5px; font-weight: 800; color: #fff7d6; }
     .sub { font-size: 11.5px; color: rgba(248, 248, 242, 0.65); margin-top: 2px; }
     .header-actions { display: flex; gap: 8px; flex-shrink: 0; }
 
     .pill-btn {
-      border: 1px solid rgba(255, 140, 184, 0.4);
-      background: rgba(255, 121, 198, 0.16);
-      color: #ffe6f2;
+      border: 1px solid rgba(247, 209, 23, 0.4);
+      background: rgba(247, 209, 23, 0.16);
+      color: #fff7d6;
       font-size: 11.5px;
       font-weight: 700;
       padding: 6px 11px;
@@ -49,7 +49,7 @@
       cursor: pointer;
       transition: all 0.16s ease;
     }
-    .pill-btn:hover { background: rgba(255, 121, 198, 0.3); transform: translateY(-1px); }
+    .pill-btn:hover { background: rgba(247, 209, 23, 0.3); transform: translateY(-1px); }
     .pill-btn.secondary {
       background: rgba(255, 255, 255, 0.06);
       border-color: rgba(255, 255, 255, 0.18);
@@ -65,7 +65,7 @@
     }
     .stat-card {
       background: rgba(255, 255, 255, 0.045);
-      border: 1px solid rgba(255, 140, 184, 0.18);
+      border: 1px solid rgba(247, 209, 23, 0.18);
       border-radius: 12px;
       padding: 9px 11px;
     }
@@ -76,7 +76,7 @@
       margin-bottom: 6px;
     }
     .stat-k { font-size: 11px; color: rgba(248, 248, 242, 0.66); }
-    .stat-v { font-size: 14px; font-weight: 800; color: #ff9ece; font-variant-numeric: tabular-nums; }
+    .stat-v { font-size: 14px; font-weight: 800; color: #ffe45e; font-variant-numeric: tabular-nums; }
     .prog-track {
       height: 5px;
       border-radius: 999px;
@@ -86,7 +86,7 @@
     .prog-fill {
       height: 100%;
       border-radius: 999px;
-      background: linear-gradient(90deg, #ff79c6, #bd93f9, #8be9fd);
+      background: linear-gradient(90deg, #f7d117, #3898ff, #8be9fd);
       transition: width 0.35s ease;
     }
 
@@ -99,7 +99,7 @@
       background: rgba(255, 255, 255, 0.04);
       padding: 4px;
       border-radius: 12px;
-      border: 1px solid rgba(255, 140, 184, 0.18);
+      border: 1px solid rgba(247, 209, 23, 0.18);
     }
     .tab-btn {
       border: none;
@@ -112,8 +112,8 @@
       cursor: pointer;
     }
     .tab-btn.active {
-      background: linear-gradient(135deg, rgba(255, 121, 198, 0.32), rgba(189, 147, 249, 0.3));
-      color: #fff2f8;
+      background: linear-gradient(135deg, rgba(247, 209, 23, 0.32), rgba(56, 152, 255, 0.3));
+      color: #fff9e0;
     }
 
     .panel { display: none; }
@@ -140,8 +140,8 @@
       cursor: pointer;
     }
     .chip.active {
-      background: rgba(255, 121, 198, 0.25);
-      border-color: #ff79c6;
+      background: rgba(247, 209, 23, 0.25);
+      border-color: #f7d117;
       color: #fff0f7;
     }
 
@@ -154,7 +154,7 @@
     .gif-card {
       position: relative;
       background: rgba(255, 255, 255, 0.045);
-      border: 1px solid rgba(255, 140, 184, 0.2);
+      border: 1px solid rgba(247, 209, 23, 0.2);
       border-radius: 13px;
       padding: 8px 6px 7px;
       text-align: center;
@@ -163,8 +163,8 @@
     }
     .gif-card:hover {
       transform: translateY(-2px);
-      border-color: #ff79c6;
-      box-shadow: 0 8px 18px rgba(255, 121, 198, 0.16);
+      border-color: #f7d117;
+      box-shadow: 0 8px 18px rgba(247, 209, 23, 0.16);
     }
     .gif-card.locked {
       border-color: rgba(255, 255, 255, 0.08);
@@ -207,7 +207,7 @@
     .gif-title {
       font-size: 11.5px;
       font-weight: 700;
-      color: #ffe6f2;
+      color: #fff7d6;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -227,11 +227,11 @@
       padding: 11px 12px;
       border-radius: 13px;
       background: rgba(255, 255, 255, 0.045);
-      border: 1px solid rgba(255, 140, 184, 0.22);
+      border: 1px solid rgba(247, 209, 23, 0.22);
     }
     .ach-card.unlocked {
-      background: linear-gradient(135deg, rgba(255, 121, 198, 0.14), rgba(189, 147, 249, 0.1));
-      border-color: rgba(255, 140, 184, 0.48);
+      background: linear-gradient(135deg, rgba(247, 209, 23, 0.14), rgba(56, 152, 255, 0.1));
+      border-color: rgba(247, 209, 23, 0.48);
     }
     .ach-card.locked { opacity: 0.52; }
     .ach-icon {
@@ -239,7 +239,7 @@
       height: 42px;
       border-radius: 12px;
       background: rgba(16, 12, 26, 0.72);
-      border: 1px solid rgba(255, 140, 184, 0.3);
+      border: 1px solid rgba(247, 209, 23, 0.3);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -264,8 +264,8 @@
       gap: 9px;
       padding: 13px 14px;
       border-radius: 14px;
-      background: linear-gradient(180deg, rgba(40, 26, 56, 0.85), rgba(22, 16, 33, 0.92));
-      border: 1px solid rgba(255, 140, 184, 0.3);
+      background: linear-gradient(180deg, rgba(40, 26, 56, 0.85), rgba(11, 36, 66, 0.92));
+      border: 1px solid rgba(247, 209, 23, 0.3);
     }
     .drink-top {
       display: flex;
@@ -273,7 +273,7 @@
       justify-content: space-between;
       gap: 8px;
     }
-    .drink-name { font-size: 14px; font-weight: 800; color: #ffe6f2; }
+    .drink-name { font-size: 14px; font-weight: 800; color: #fff7d6; }
     .drink-count {
       font-size: 10.5px;
       padding: 2px 8px;
@@ -287,7 +287,7 @@
       border: none;
       border-radius: 10px;
       padding: 8px 12px;
-      background: linear-gradient(135deg, #ff79c6, #bd93f9);
+      background: linear-gradient(135deg, #f7d117, #3898ff);
       color: #160e22;
       font-size: 12.5px;
       font-weight: 800;
@@ -312,7 +312,7 @@
       width: 100%;
       max-width: 390px;
       background: linear-gradient(180deg, #281b38, #161022);
-      border: 1.5px solid rgba(255, 121, 198, 0.48);
+      border: 1.5px solid rgba(247, 209, 23, 0.48);
       border-radius: 18px;
       padding: 18px;
       text-align: center;
@@ -324,7 +324,7 @@
       margin: 0 auto 12px;
       border-radius: 14px;
       background: rgba(15, 11, 24, 0.8);
-      border: 1px solid rgba(255, 140, 184, 0.3);
+      border: 1px solid rgba(247, 209, 23, 0.3);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -338,7 +338,7 @@
     .modal-img-wrap img.locked-blur {
       filter: brightness(0) opacity(0.35) blur(2px);
     }
-    .modal-title { font-size: 16px; font-weight: 800; color: #ffe6f2; margin-bottom: 4px; }
+    .modal-title { font-size: 16px; font-weight: 800; color: #fff7d6; margin-bottom: 4px; }
     .modal-file { font-size: 11px; color: rgba(255, 158, 206, 0.68); margin-bottom: 8px; }
     .modal-caption { font-size: 12.5px; color: #f3e8ff; line-height: 1.55; margin-bottom: 8px; }
     .modal-hint {
@@ -357,8 +357,8 @@
       left: 50%;
       transform: translateX(-50%);
       background: rgba(26, 18, 38, 0.96);
-      border: 1px solid #ff79c6;
-      color: #ffe6f2;
+      border: 1px solid #f7d117;
+      color: #fff7d6;
       font-size: 12px;
       font-weight: 700;
       padding: 7px 14px;
@@ -375,14 +375,14 @@
 <body>
   <div class="header">
     <div class="header-left">
-      <img class="header-avatar" src="/assets/gifs/fan_06.gif" alt="梵醺儿" />
+      <img class="header-avatar" src="/assets/gifs/pip_06.gif" alt="避难所小子" />
       <div>
-        <h1>🖼️ 梵醺儿 · 63张全表情图鉴与万魔殿酒单</h1>
-        <div class="sub">日常互动、特调点单与轮盘拼酒都会自动点亮隐藏表情与酒馆成就</div>
+        <h1>🖼️ 避难所小子 · 63张全表情图鉴与111号避难所补给单</h1>
+        <div class="sub">日常互动、特调点单与核子轮盘都会自动点亮隐藏表情与避难所成就</div>
       </div>
     </div>
     <div class="header-actions">
-      <button id="btn-open-roulette" class="pill-btn" type="button">🎲 玩轮盘拼酒</button>
+      <button id="btn-open-roulette" class="pill-btn" type="button">🎲 玩核子轮盘</button>
       <button id="btn-unlock-all" class="pill-btn secondary" type="button" title="酒吧老板权限：立刻点亮全部 63 张图鉴自由浏览">🔓 全部解锁</button>
     </div>
   </div>
@@ -393,19 +393,19 @@
       <div class="prog-track"><div id="prog-gif" class="prog-fill" style="width:0%"></div></div>
     </div>
     <div class="stat-card">
-      <div class="stat-top"><span class="stat-k">万魔殿成就</span><span id="stat-ach" class="stat-v">0 / 13</span></div>
+      <div class="stat-top"><span class="stat-k">111号避难所成就</span><span id="stat-ach" class="stat-v">0 / 13</span></div>
       <div class="prog-track"><div id="prog-ach" class="prog-fill" style="width:0%"></div></div>
     </div>
     <div class="stat-card">
-      <div class="stat-top"><span class="stat-k">轮盘拼酒战绩</span><span id="stat-rl" class="stat-v">0胜 0负</span></div>
+      <div class="stat-top"><span class="stat-k">核子轮盘战绩</span><span id="stat-rl" class="stat-v">0胜 0负</span></div>
       <div class="prog-track"><div id="prog-rl" class="prog-fill" style="width:0%"></div></div>
     </div>
   </div>
 
   <div class="tabs">
     <button class="tab-btn active" data-tab="gifs" type="button">🖼️ 63张表情图鉴</button>
-    <button class="tab-btn" data-tab="bar" type="button">🍸 万魔殿特调酒单</button>
-    <button class="tab-btn" data-tab="ach" type="button">🏆 酒馆成就墙</button>
+    <button class="tab-btn" data-tab="bar" type="button">🍸 废土核子补给站</button>
+    <button class="tab-btn" data-tab="ach" type="button">🏆 避难所成就墙</button>
   </div>
 
   <!-- TAB 1: 63 GIF Gallery -->
@@ -413,7 +413,7 @@
     <div class="filter-row">
       <div class="filter-chips" id="cat-filters">
         <button class="chip active" data-cat="all" type="button">全部 (63)</button>
-        <button class="chip" data-cat="drink" type="button">🍷 酒桌干杯</button>
+        <button class="chip" data-cat="drink" type="button">👍 核子吧台干杯</button>
         <button class="chip" data-cat="mood" type="button">✨ 情绪百态</button>
         <button class="chip" data-cat="drunk" type="button">💫 醉态失控</button>
         <button class="chip" data-cat="crawl" type="button">🐛 贴边整活</button>
@@ -447,7 +447,7 @@
       <div id="modal-caption" class="modal-caption"></div>
       <div id="modal-hint" class="modal-hint"></div>
       <div class="modal-actions">
-        <button id="btn-modal-perform" class="pill-btn" type="button">✨ 让桌面醺儿演这个</button>
+        <button id="btn-modal-perform" class="pill-btn" type="button">✨ 让桌面避难所小子演这个</button>
         <button id="btn-modal-close" class="pill-btn secondary" type="button">关闭</button>
       </div>
     </div>
@@ -510,7 +510,7 @@
     });
 
     const CAT_NAMES = {
-      drink: "酒桌干杯",
+      drink: "核子吧台干杯",
       mood: "情绪百态",
       drunk: "醉态失控",
       crawl: "贴边整活",
@@ -576,7 +576,7 @@
             </div>
             <div class="drink-sub" style="margin-top:5px;">${c.subtitle}</div>
           </div>
-          <button class="order-btn" type="button">🍷 来一杯「${c.name}」</button>
+          <button class="order-btn" type="button">👍 来一杯「${c.name}」</button>
         `;
         card.querySelector(".order-btn").addEventListener("click", async () => {
           try {
@@ -587,7 +587,7 @@
             });
             const data = await res.json();
             if (data?.ok) {
-              showToast(`${c.emoji} 已端上「${c.name}」！当前 BAC ${Math.round(data.bac)}%`);
+              showToast(`${c.emoji} 已端上「${c.name}」！当前 RADS ${Math.round(data.bac)}%`);
               await loadGallery();
             }
           } catch {}
@@ -622,9 +622,9 @@
       img.classList.toggle("locked-blur", !item.unlocked);
       $("modal-title").textContent = item.unlocked ? `${item.title}` : "🔒 尚未解锁的神秘表情";
       $("modal-file").textContent = `#${String(item.index).padStart(2, "0")} · ${item.file} · ${CAT_NAMES[item.category] || item.category}`;
-      $("modal-caption").textContent = item.unlocked ? item.caption : "触发对应互动后会自动收录进万魔殿图鉴，或点下方立刻偷看并点亮。";
+      $("modal-caption").textContent = item.unlocked ? item.caption : "触发对应互动后会自动收录进111号避难所图鉴，或点下方立刻偷看并点亮。";
       $("modal-hint").textContent = `解锁方式：${item.unlockHint}`;
-      $("btn-modal-perform").textContent = item.unlocked ? "✨ 让桌面醺儿演这个" : "🔓 立刻解锁并让醺儿演这个";
+      $("btn-modal-perform").textContent = item.unlocked ? "✨ 让桌面避难所小子演这个" : "🔓 立刻解锁并让避难所小子演这个";
       $("modal-backdrop").classList.add("open");
     }
 
@@ -649,7 +649,7 @@
         });
         const data = await res.json();
         if (data?.ok) {
-          showToast(`✨ 桌面醺儿正在现场演绎「${activeItem.title}」！`);
+          showToast(`✨ 桌面避难所小子正在现场演绎「${activeItem.title}」！`);
           await loadGallery();
           const refreshed = galleryData?.items?.find((i) => i.file === file);
           if (refreshed) openModal(refreshed);

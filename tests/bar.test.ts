@@ -15,10 +15,10 @@ import {
 const ROOT = path.resolve(import.meta.dir, "..");
 
 describe("63-GIF Asset Catalog & Bar Integrity", () => {
-  test("GALLERY_CATALOG matches assets/gifs/fan_* files 1:1", () => {
+  test("GALLERY_CATALOG matches assets/gifs/pip_* files 1:1", () => {
     const diskFiles = fs
       .readdirSync(path.join(ROOT, "assets", "gifs"))
-      .filter((f) => f.startsWith("fan_"))
+      .filter((f) => f.startsWith("pip_"))
       .sort();
     const catFiles = GALLERY_CATALOG.map((g) => g.file).sort();
     expect(catFiles).toEqual(diskFiles);

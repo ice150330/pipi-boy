@@ -66,10 +66,10 @@ func renderAppLogo(size: Int, sprite: CGImage) -> CGImage {
     ctx.setShadow(
         offset: CGSize(width: 0, height: -s * 0.018),
         blur: s * 0.036,
-        color: CGColor(red: 0.05, green: 0.01, blue: 0.10, alpha: 0.45)
+        color: CGColor(red: 0.02, green: 0.08, blue: 0.16, alpha: 0.48)
     )
     ctx.addPath(tilePath)
-    ctx.setFillColor(CGColor(red: 0.11, green: 0.05, blue: 0.18, alpha: 1.0))
+    ctx.setFillColor(CGColor(red: 0.07, green: 0.22, blue: 0.42, alpha: 1.0))
     ctx.fillPath()
     ctx.restoreGState()
 
@@ -78,11 +78,11 @@ func renderAppLogo(size: Int, sprite: CGImage) -> CGImage {
     ctx.addPath(tilePath)
     ctx.clip()
 
-    // Deep Pandemonium velvet plum-indigo vertical base gradient
+    // Classic Vault-Tec Royal Blue vertical poster gradient
     let bgColors = [
-        CGColor(red: 0.22, green: 0.09, blue: 0.30, alpha: 1.0), // top rich plum
-        CGColor(red: 0.12, green: 0.05, blue: 0.20, alpha: 1.0), // mid twilight
-        CGColor(red: 0.07, green: 0.03, blue: 0.12, alpha: 1.0)  // bottom velvet dark
+        CGColor(red: 0.14, green: 0.44, blue: 0.78, alpha: 1.0), // bright Vault-Tec blue
+        CGColor(red: 0.09, green: 0.30, blue: 0.58, alpha: 1.0), // mid royal blue
+        CGColor(red: 0.05, green: 0.17, blue: 0.35, alpha: 1.0)  // deep navy base
     ] as CFArray
     let bgLocations: [CGFloat] = [0.0, 0.55, 1.0]
     if let grad = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: bgLocations) {
@@ -94,15 +94,15 @@ func renderAppLogo(size: Int, sprite: CGImage) -> CGImage {
         )
     }
 
-    // Warm rose-pink neon bar halo behind Fan Xun'er
+    // Warm Vault-Tec Golden Sunburst halo behind Vault Boy
     let glowColors = [
-        CGColor(red: 1.00, green: 0.42, blue: 0.70, alpha: 0.50),
-        CGColor(red: 0.78, green: 0.30, blue: 0.88, alpha: 0.22),
-        CGColor(red: 0.55, green: 0.20, blue: 0.75, alpha: 0.0)
+        CGColor(red: 1.00, green: 0.86, blue: 0.18, alpha: 0.56),
+        CGColor(red: 0.96, green: 0.78, blue: 0.10, alpha: 0.24),
+        CGColor(red: 0.16, green: 0.48, blue: 0.82, alpha: 0.0)
     ] as CFArray
-    let glowLocs: [CGFloat] = [0.0, 0.48, 1.0]
+    let glowLocs: [CGFloat] = [0.0, 0.50, 1.0]
     if let glow = CGGradient(colorsSpace: colorSpace, colors: glowColors, locations: glowLocs) {
-        let glowCenter = CGPoint(x: tileRect.midX, y: tileRect.minY + tileRect.height * 0.56)
+        let glowCenter = CGPoint(x: tileRect.midX, y: tileRect.minY + tileRect.height * 0.54)
         ctx.drawRadialGradient(
             glow,
             startCenter: glowCenter,
@@ -113,52 +113,52 @@ func renderAppLogo(size: Int, sprite: CGImage) -> CGImage {
         )
     }
 
-    // Subtle soft sparkle ring / moonlit bar aura
+    // Crisp retro Vault-Tec gold poster emblem ring
     ctx.saveGState()
-    let ringCenter = CGPoint(x: tileRect.midX, y: tileRect.minY + tileRect.height * 0.54)
-    let ringRadius = tileRect.width * 0.385
-    ctx.setStrokeColor(CGColor(red: 1.0, green: 0.68, blue: 0.85, alpha: 0.22))
-    ctx.setLineWidth(s * 0.005)
+    let ringCenter = CGPoint(x: tileRect.midX, y: tileRect.minY + tileRect.height * 0.52)
+    let ringRadius = tileRect.width * 0.40
+    ctx.setStrokeColor(CGColor(red: 0.98, green: 0.84, blue: 0.16, alpha: 0.55))
+    ctx.setLineWidth(s * 0.012)
     ctx.addArc(center: ringCenter, radius: ringRadius, startAngle: 0, endAngle: .pi * 2, clockwise: false)
     ctx.strokePath()
     ctx.restoreGState()
 
-    // 3. Draw Fan Xun'er (fan_03 frame 5: signature heterochromia + horns + pink shot glass!)
-    // Balanced bust-up framing so horns, ears & pink shot glass breathe cleanly inside the squircle
-    let drawW = tileRect.width * 0.99
-    let aspect = CGFloat(sprite.height) / CGFloat(sprite.width)
-    let drawH = drawW * aspect
-    let drawX = tileRect.midX - drawW * 0.51
-    let drawY = tileRect.minY - tileRect.height * 0.085
+    // 3. Draw Iconic Fallout 4 Vault Boy Thumbs Up (pip_33.gif)
+    let maxW = tileRect.width * 0.86
+    let maxH = tileRect.height * 0.86
+    let scale = min(maxW / CGFloat(sprite.width), maxH / CGFloat(sprite.height))
+    let drawW = CGFloat(sprite.width) * scale
+    let drawH = CGFloat(sprite.height) * scale
+    let drawX = tileRect.midX - drawW * 0.50
+    let drawY = tileRect.midY - drawH * 0.50
 
-    // Subtle dark drop shadow behind character for depth
     ctx.saveGState()
     ctx.setShadow(
-        offset: CGSize(width: 0, height: -s * 0.010),
-        blur: s * 0.024,
-        color: CGColor(red: 0.03, green: 0.0, blue: 0.07, alpha: 0.60)
+        offset: CGSize(width: 0, height: -s * 0.012),
+        blur: s * 0.028,
+        color: CGColor(red: 0.02, green: 0.08, blue: 0.18, alpha: 0.55)
     )
     ctx.draw(sprite, in: CGRect(x: drawX, y: drawY, width: drawW, height: drawH))
     ctx.restoreGState()
 
-    // Top subtle glass sheen
+    // Top subtle poster sheen
     let sheenColors = [
-        CGColor(red: 1.0, green: 0.92, blue: 0.98, alpha: 0.16),
-        CGColor(red: 1.0, green: 0.92, blue: 0.98, alpha: 0.0)
+        CGColor(red: 1.0, green: 0.98, blue: 0.86, alpha: 0.18),
+        CGColor(red: 1.0, green: 0.98, blue: 0.86, alpha: 0.0)
     ] as CFArray
     if let sheen = CGGradient(colorsSpace: colorSpace, colors: sheenColors, locations: [0.0, 1.0]) {
         ctx.drawLinearGradient(
             sheen,
             start: CGPoint(x: tileRect.midX, y: tileRect.maxY),
-            end: CGPoint(x: tileRect.midX, y: tileRect.maxY - tileRect.height * 0.32),
+            end: CGPoint(x: tileRect.midX, y: tileRect.maxY - tileRect.height * 0.30),
             options: []
         )
     }
 
-    // Crisp inner rim highlight
-    ctx.addPath(makeSquirclePath(in: tileRect.insetBy(dx: s * 0.004, dy: s * 0.004), radius: cornerRadius - s * 0.004))
-    ctx.setStrokeColor(CGColor(red: 1.0, green: 0.72, blue: 0.88, alpha: 0.32))
-    ctx.setLineWidth(s * 0.008)
+    // Crisp Vault-Tec gold inner rim highlight
+    ctx.addPath(makeSquirclePath(in: tileRect.insetBy(dx: s * 0.008, dy: s * 0.008), radius: cornerRadius - s * 0.008))
+    ctx.setStrokeColor(CGColor(red: 0.97, green: 0.82, blue: 0.10, alpha: 0.78))
+    ctx.setLineWidth(s * 0.016)
     ctx.strokePath()
 
     ctx.restoreGState()
@@ -192,10 +192,10 @@ func renderMenubarAvatar(size: Int, sprite: CGImage) -> CGImage {
     ctx.addPath(circlePath)
     ctx.clip()
 
-    // Soft dark plum backdrop so pink hair & heterochromia eyes pop on BOTH light and dark menu bars
+    // Crisp Vault-Tec Blue backdrop so golden Vault Boy pops on BOTH light and dark menu bars
     let bg = [
-        CGColor(red: 0.25, green: 0.11, blue: 0.34, alpha: 1.0),
-        CGColor(red: 0.11, green: 0.04, blue: 0.18, alpha: 1.0)
+        CGColor(red: 0.14, green: 0.45, blue: 0.78, alpha: 1.0),
+        CGColor(red: 0.06, green: 0.22, blue: 0.44, alpha: 1.0)
     ] as CFArray
     if let g = CGGradient(colorsSpace: colorSpace, colors: bg, locations: [0.0, 1.0]) {
         ctx.drawLinearGradient(
@@ -206,19 +206,19 @@ func renderMenubarAvatar(size: Int, sprite: CGImage) -> CGImage {
         )
     }
 
-    // Zoom cleanly onto Fan Xun'er's face + horns
-    let drawW = circleRect.width * 1.72
+    // Frame Vault Boy's smiling face + thumbs up cleanly inside the circle
+    let drawW = circleRect.width * 1.15
     let aspect = CGFloat(sprite.height) / CGFloat(sprite.width)
     let drawH = drawW * aspect
     let drawX = circleRect.midX - drawW * 0.50
-    let drawY = circleRect.minY - drawH * 0.45
+    let drawY = circleRect.midY - drawH * 0.48
     ctx.draw(sprite, in: CGRect(x: drawX, y: drawY, width: drawW, height: drawH))
     ctx.restoreGState()
 
-    // Crisp rose-tinted ring border
-    ctx.addPath(CGPath(ellipseIn: circleRect.insetBy(dx: s * 0.025, dy: s * 0.025), transform: nil))
-    ctx.setStrokeColor(CGColor(red: 1.0, green: 0.62, blue: 0.82, alpha: 0.78))
-    ctx.setLineWidth(max(1.0, s * 0.05))
+    // Crisp Vault-Tec gold ring border
+    ctx.addPath(CGPath(ellipseIn: circleRect.insetBy(dx: s * 0.03, dy: s * 0.03), transform: nil))
+    ctx.setStrokeColor(CGColor(red: 0.97, green: 0.82, blue: 0.10, alpha: 0.95))
+    ctx.setLineWidth(max(1.2, s * 0.065))
     ctx.strokePath()
 
     return ctx.makeImage()!
@@ -257,8 +257,8 @@ func writeICNS(to url: URL, entries: [(String, CGImage)]) {
     }
 }
 
-let toastSprite = loadGifFrame("fan_03.gif", fraction: 0.85)
-let faceSprite = loadGifFrame("fan_33.gif", fraction: 0.0)
+let toastSprite = loadGifFrame("pip_33.gif", fraction: 0.5)
+let faceSprite = loadGifFrame("pip_33.gif", fraction: 0.5)
 
 // 1. Main 1024x1024 logo.png
 let logo1024 = renderAppLogo(size: 1024, sprite: toastSprite)

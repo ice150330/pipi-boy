@@ -17,7 +17,7 @@ export interface HerdrAgentSnapshot {
 const DEFAULT_SOCKET = path.join(os.homedir(), ".config", "herdr", "herdr.sock");
 
 function getSocketPath(): string {
-  return process.env.FAN_SOULE_HERDR_SOCKET || process.env.HERDR_SOCKET_PATH || DEFAULT_SOCKET;
+  return process.env.PIPI_BOY_HERDR_SOCKET || process.env.FAN_SOULE_HERDR_SOCKET || process.env.HERDR_SOCKET_PATH || DEFAULT_SOCKET;
 }
 
 function querySocket(method: string, params: Record<string, unknown> = {}, timeoutMs = 650): Promise<any | null> {
@@ -40,7 +40,7 @@ function querySocket(method: string, params: Record<string, unknown> = {}, timeo
     socket.on("error", () => finish(null));
     socket.on("connect", () => {
       const req = {
-        id: `fan-soule:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+        id: `pipi-boy:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
         method,
         params
       };

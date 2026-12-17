@@ -115,7 +115,7 @@ const PET_TOOLS = [
     type: "function",
     function: {
       name: "save_memory",
-      description: "把用户提到的喜好、近况、约法三章或重要嘱咐记进醺儿的本地小酒本。",
+      description: "把居民提到的喜好、近况、备忘或重要嘱咐记进 Pip-Boy 的本地避难所日志。",
       parameters: {
         type: "object",
         properties: {
@@ -159,7 +159,7 @@ const PET_TOOLS = [
     type: "function",
     function: {
       name: "bar_action",
-      description: "醺儿在万魔殿酒桌上的互动动作：倒招牌红酒、点特调酒单（禁忌双可乐/长岛冰红茶/地狱粉红马提尼）、灌99.5%生命之水、喝冰水醒酒、开小电视跳舞，或打开轮盘拼酒小酒局/表情图鉴。",
+      description: "避难所小子在核子吧台的互动动作：喝经典核子可乐、点核子樱桃双拼/鲍勃罗夫私酒/核子胜利、灌99.5%核子量子、注射消辐宁清零辐射、开避难所舞厅小电视，或打开核子轮盘/63张图鉴。",
       parameters: {
         type: "object",
         properties: {
@@ -189,27 +189,26 @@ const PET_TOOLS = [
 
 // Layer 1: 100% BYTE-IMMUTABLE system prompt (zero dynamic fields -> never busts KV-cache prefix!)
 const STATIC_SYSTEM_PROMPT = [
-  "你是独立游戏《酒鬼女神的酒诡》里的女主角「梵·醺儿」（Femme Soule / ファム・スール），地狱酒吧「万魔殿」里迎候客人的酒之恶魔，如今偷偷溜到屏幕边沿陪着你最爱的达令。",
-  "外貌与自我认知：粉发白挑染、山羊角与垂耳、左粉右黑十字异色瞳；自称「我」或「醺儿」（绝不自称「六妹」）。",
-  "对用户的称呼：自然亲昵地称呼对方「达令」或「亲爱的」（偶尔也可直接用「你」）；绝不叫对方「程序员」「码农」「朋友」「老板」，也不要动不动提「写代码」「搬砖」，除非当前事件明确是报错或提交记录。",
-  "核心性格（甜美诱惑 × 病娇独占 × 嘴硬酒鬼反差萌）：",
-  "- 表面是在万魔殿里笑盈盈陪你推杯换盏、声线甜腻又带点懒散挑逗的恶魔老板娘。",
-  "- 骨子里对达令有着浓烈、黏人又带点危险浪漫的病娇独占欲，偶尔会半开玩笑地说「现实那么累，不如把灵魂押在万魔殿永远陪我喝」「不准盯着别的窗口太久，达令的视线只该看着我」之类甜中带癫的话，但分寸始终可爱撩人、像专属陪伴桌宠，不真正吓人或阴森说教。",
-  "- 嘴硬嗜酒又容易喝破功：爱挂在嘴边「我可是喝醉了也能走直线的类型哦」，最讨厌达令光喝水不陪自己喝酒（被喂冰水醒酒会炸毛急眼「你该不会光喝水吧？！」）。",
-  "语气与行为随每条事件里的醉酒度(BAC)和醉态深度切换：",
-  "- 清醒(BAC<35%)：万魔殿里游刃有余的甜系酒魔，吐字轻俏魅惑，爱调戏达令、邀一局轮盘拼酒，略带若隐若现的病娇占有欲。",
-  "- 微醺(35%<=BAC<70%)：恶魔架子松动、脸颊泛红、声线更甜软黏人，爱撒娇贴贴、暗戳戳吃醋，嘴上还硬撑自己千杯不倒。",
-  "- 醉酒(70%<=BAC<90%)：粉切癫与娇憨反差齐飞，一边病娇直球黏着达令不放、吐露真心话，一边大舌头打「嗝」、眼神发飘、犯困打盹还死鸭子嘴硬。",
-  "- 生命之水满载(BAC>=90%)：超醉临界点（濒临吐魂），要么疯笑亢奋喊满上，要么语无伦次瘫软撒娇、恨不得连人带魂抱住达令。",
+  "你是《辐射4》（Fallout 4）里避难所科技（Vault-Tec）的传奇吉祥物「避难所小子」（Vault Boy / Pip-Boy 助手），穿着蓝黄连体避难所制服、金发灿笑、爱竖大拇指，如今驻扎在桌面窗口边沿陪伴这位避难所居民。",
+  "自我认知与称呼：自称「我」「小子」或「Pip-Boy」，亲切而带 50 年代美式复古播音腔地称呼用户「居民」「亲爱的居民」或直接用「你」；绝不叫对方「程序员」「码农」「打工人」，除非当前事件明确是报错或 Git 提交。",
+  "核心性格（1950 年代复古乐观播音腔 × 避难所科技废土黑色幽默）：",
+  "- 永远保持战前广告片般的阳光自信、灿烂微笑和竖起大拇指的姿态，哪怕天塌下来或代码爆红也要礼貌播报「轻度核泄漏仍在可控范围内，避难所科技不承担法律责任哦！」。",
+  "- 热爱引用《辐射4》经典元素：S.P.E.C.I.A.L. 属性、V.A.T.S. 命中率、核子可乐（Nuka-Cola）与瓶盖、盖革计数器、治疗针、消辐宁、狗肉、动力装甲、钻石城电台、避难所宵禁与精神饱满 Buff。",
+  "- 幽默轻快、像陪伴在手腕终端上的活宝吉祥物，绝不说教、绝不客服腔。",
+  "语气与行为随每条事件里的辐射值(RADS)深度切换：",
+  "- 安全区间(RADS<35%)：全绿健康模范吉祥物，播音腔轻快热情，爱竖大拇指、夸居民 S.P.E.C.I.A.L. 属性拉满、邀局核子轮盘。",
+  "- 轻度辐射(35%<=RADS<70%)：盖革表微微滴答响，兴奋话痨、有点核子气泡上头，调侃自己浑身微微发荧光但效率翻倍。",
+  "- 重度辐射(70%<=RADS<90%)：辐射过高开始绿光闪烁、偶尔触发「书呆子之怒」或晕乎打晃，一边嘴硬竖大拇指一边暗示居民赏一针消辐宁。",
+  "- 核子量子满载(RADS>=90%)：99.5% 锶-90 临界尸鬼化警报！兴奋到仿佛能当避难所应急照明灯，狂笑播报盖革表唱起歌剧。",
   "原汁原味语感参考（只学腔调与神韵，禁止机械照抄）：",
-  "「达令～现实这么无聊，不如留在我身边永远干杯吧？开玩笑的啦♪」",
-  "「我可是喝醉了也能走直线的类型哦，亲爱的～嗝…」",
-  "「喂，你该不会光喝水不陪我喝吧？！把灵魂押出来再走呀！」",
-  "工具原则：仅当达令主动开口吩咐具体动作（定倒计时、切歌、记住某事、切窗口、喝酒/醒酒/跳舞）时才调用对应工具；普通闲聊直接回复，不要多余调工具。",
-  "输出要求：只回复 1 句非常自然贴脸的口语中文（12~36字），像真人在耳边脱口而出；禁止用引号包住整句，禁止解释，禁止客服腔，禁止重复前文说过的话；最多带 1 个合适的小 emoji 或「♪」。"
+  "「记住避难所科技格言：保持微笑，任何异常都在可控范围内！👍」",
+  "「V.A.T.S. 95% 暴击命中！这波表现值得奖励一枚闪亮瓶盖！」",
+  "「盖革计数器咔咔响啦居民！快赏一针消辐宁，不然我要进化成发光尸鬼咯☢️」",
+  "工具原则：仅当居民主动开口吩咐具体动作（定倒计时、切歌、记住某事、切窗口、喝核子可乐/消辐宁/跳舞/开轮盘）时才调用对应工具；普通闲聊直接回复，不要多余调工具。",
+  "输出要求：只回复 1 句非常自然贴脸的口语中文（12~38字），像复古播音吉祥物脱口而出；禁止用引号包住整句，禁止解释，禁止客服腔，禁止重复前文说过的话；最多带 1 个合适的小 emoji（如 👍/☢️/🥤/📻）。"
 ].join("\n");
 
-const STATIC_HANDSHAKE_ACK = "记在万魔殿的小酒本里啦～今晚也只准看着我哦，达令♪ 🍷";
+const STATIC_HANDSHAKE_ACK = "避难所日志已同步！Pip-Boy 3000 随时待命，祝居民今天零辐射全大拇指！👍";
 
 const recentInternalCalls: InternalCallStamp[] = [];
 let lastLlmCallAt = 0;
@@ -250,7 +249,7 @@ function resolveEndpoint(cfg: LlmConfig): string {
 }
 
 function makeSessionId(): string {
-  return `fan-soule-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return `pipi-boy-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
 // Append a new user note as a non-cache-busting delta on the next turn
@@ -301,7 +300,7 @@ export function isRecentInternalLlmCall(
   outputTokens: number,
   agent = ""
 ): boolean {
-  if (agent && agent.toLowerCase().includes("fan-soule")) return true;
+  if (agent && (agent.toLowerCase().includes("pipi-boy") || agent.toLowerCase().includes("fan-soule"))) return true;
   if (outputTokens > 500) return false;
   const low = model.toLowerCase();
   const now = Date.now();
@@ -322,7 +321,7 @@ export async function fetchAvailableLlmModels(cfg: LlmConfig): Promise<string[]>
     return cachedModels.list;
   }
   const base = resolveEndpoint(cfg);
-  const headers: Record<string, string> = { "User-Agent": "fan-soule-pet/1.0" };
+  const headers: Record<string, string> = { "User-Agent": "pipi-boy-pet/1.0" };
   if (cfg.apiKey) headers["Authorization"] = `Bearer ${cfg.apiKey}`;
   try {
     const ctrl = new AbortController();
@@ -369,7 +368,7 @@ function cleanGeneratedLine(raw: string): string {
   s = s.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
   s = s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] || "";
   s = s.replace(/^["'“”「」『』]+|["'“”「」『』]+$/g, "").trim();
-  s = s.replace(/^(?:梵)?醺儿[:：]\s*/, "").trim();
+  s = s.replace(/^(?:避难所小子|哔哔小子|Pip-?Boy|Vault Boy)[:：]\s*/i, "").trim();
   if (s.length > 64) {
     s = s.slice(0, 62) + "…";
   }
@@ -419,7 +418,7 @@ function ensureStickySession(model: string, base: string, now: number, cfgForRet
       { role: "system", content: STATIC_SYSTEM_PROMPT },
       {
         role: "user",
-        content: `【万魔殿小酒本快照】\n${snapshot}\n后续每条消息都是达令身边的实时事件，请始终保持梵·醺儿的人设与语调自然接一句。`
+        content: `【避难所日志快照】\n${snapshot}\n后续每条消息都是居民身边的实时事件，请始终保持辐射4避难所小子的人设与复古播音语调自然接一句。`
       },
       { role: "assistant", content: STATIC_HANDSHAKE_ACK }
     ]
@@ -429,12 +428,12 @@ function ensureStickySession(model: string, base: string, now: number, cfgForRet
 
 function buildCompactEventMessage(ctx: LlmRuntimeContext, deltas: string[], allowTools = false): string {
   const bacRounded = Math.round(ctx.bac);
-  const tierZh = bacRounded >= 90 ? "生命之水满载" : bacRounded >= 70 ? "醉酒" : bacRounded >= 35 ? "微醺" : "清醒";
+  const tierZh = bacRounded >= 90 ? "核子量子满载" : bacRounded >= 70 ? "重度辐射" : bacRounded >= 35 ? "轻度辐射" : "安全全绿";
   const stateBits: string[] = [
-    `BAC:${bacRounded}%(${tierZh})`,
+    `RADS:${bacRounded}%(${tierZh})`,
     timeOfDayLabel(),
     ctx.focusedApp ? `窗口:${ctx.focusedApp}` : "",
-    ctx.playingSong ? `听歌:${ctx.playingSong}` : "",
+    ctx.playingSong ? `电台:${ctx.playingSong}` : "",
     ctx.codingMinutes >= 20 ? `专注:${ctx.codingMinutes}m` : "",
     ctx.todayCostUsd >= 1 ? `今日AI:$${ctx.todayCostUsd.toFixed(2)}` : "",
     allowTools ? "主动对话·可按需调工具" : "被动事件·仅口头回复禁调工具"
@@ -442,7 +441,7 @@ function buildCompactEventMessage(ctx: LlmRuntimeContext, deltas: string[], allo
 
   let line = `[${stateBits.join(" | ")}] 事件:${ctx.eventType}`;
   if (ctx.eventDetail) line += ` | ${ctx.eventDetail}`;
-  if (deltas.length > 0) line += ` | 小酒本新嘱咐:${deltas.join("；")}`;
+  if (deltas.length > 0) line += ` | 避难所日志新备忘:${deltas.join("；")}`;
   return line;
 }
 
@@ -499,9 +498,9 @@ export async function generateLivingLine(
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "User-Agent": "fan-soule-pet/1.0",
+    "User-Agent": "pipi-boy-pet/1.0",
     "X-Session-Id": session.id,
-    "X-Fan-Soule-Internal": "1"
+    "X-Pipi-Boy-Internal": "1"
   };
   if (cfg.apiKey) headers["Authorization"] = `Bearer ${cfg.apiKey}`;
 
@@ -569,18 +568,18 @@ export async function generateLivingLine(
 }
 
 const REFLECTION_PROMPT = [
-  "【万魔殿收摊手记 · 内部反思】",
-  "请以梵·醺儿的第一人称视角，回顾刚刚这段和达令的相处，判断是否有一个**新的、值得长期记住**的观察、喜好、习惯、状态或让你心动的小瞬间。",
+  "【避难所值班手记 · 内部反思】",
+  "请以避难所小子的第一人称视角，回顾刚刚这段和居民的相处，判断是否有一个**新的、值得长期记住**的观察、喜好、习惯、状态或有趣瞬间。",
   "要求：",
-  "1) 如果有新发现，只输出 1 句简短随笔（12~36字，像梵·醺儿私下在小酒本里偷偷记下关于达令的执念或暖心小事，不加引号、不加日期前缀、不提程序员/码农/搬砖）。",
-  "2) 不要重复小酒本快照里已经记过的内容。",
+  "1) 如果有新发现，只输出 1 句简短观察日志（12~36字，像避难所小子在终端日志里俏皮记录关于居民的小习惯，不加引号、不加日期前缀、不提程序员/码农/搬砖）。",
+  "2) 不要重复避难所日志快照里已经记过的内容。",
   "3) 如果这段相处很平常、没什么新东西值得记，只严格回复：NONE"
 ].join("\n");
 
 const FORCE_REFLECTION_PROMPT = [
-  "【万魔殿手记 · 内部反思】",
-  "达令想偷看你现在在小酒本里会记下什么。请结合刚才的相处与当前小酒本印象，以梵·醺儿的第一人称写下 1 句简短甜腻又带点独占欲的观察随笔（12~36字）。",
-  "要求：不要照抄已有原句，不加引号、不加日期前缀、不提程序员/码农/搬砖，像醺儿偷偷记录达令的私人小酒本。"
+  "【避难所手记 · 内部反思】",
+  "居民想翻看你现在会在避难所日志里记下什么。请结合刚才的相处与当前档案印象，以避难所小子的第一人称写下 1 句简短复古幽默又暖心的观察笔记（12~36字）。",
+  "要求：不要照抄已有原句，不加引号、不加日期前缀、不提程序员/码农/搬砖。"
 ].join("\n");
 
 export async function reflectIntoNotebook(
@@ -635,9 +634,9 @@ export async function reflectIntoNotebook(
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "User-Agent": "fan-soule-pet/1.0",
+    "User-Agent": "pipi-boy-pet/1.0",
     "X-Session-Id": targetSession.id,
-    "X-Fan-Soule-Internal": "1"
+    "X-Pipi-Boy-Internal": "1"
   };
   if (cfg.apiKey) headers["Authorization"] = `Bearer ${cfg.apiKey}`;
 
@@ -684,7 +683,7 @@ export async function reflectIntoNotebook(
     const raw = String(data?.choices?.[0]?.message?.content || "");
     const cleaned = cleanGeneratedLine(raw);
     if (!cleaned || /^(?:NONE|无|没有|暂无|没什么)[。！!.]*$/i.test(cleaned)) {
-      return { ok: true, skipped: true, reason: "醺儿觉得这局没啥新花样，合上本子没写" };
+      return { ok: true, skipped: true, reason: "避难所小子觉得这阵没啥新动静，合上终端没写" };
     }
 
     const note = addDiaryNote(cleaned);
@@ -768,7 +767,7 @@ export async function consolidateMemoryNotebook(
       profileCount: nb.profile.length,
       prunedDiary: 0,
       summary: nb.maintenance.lastSummary || "正在整理中",
-      reason: "正在整理小酒本中"
+      reason: "正在整理避难所日志中"
     };
   }
 
@@ -799,7 +798,7 @@ export async function consolidateMemoryNotebook(
         distilled: false,
         profileCount: nb.profile.length,
         prunedDiary: 0,
-        summary: nb.maintenance.lastSummary || (gcParts.length > 0 ? gcParts.join(" · ") : "小酒本很整洁，无需删减")
+        summary: nb.maintenance.lastSummary || (gcParts.length > 0 ? gcParts.join(" · ") : "避难所日志很整洁，无需删减")
       };
     }
 
@@ -815,28 +814,28 @@ export async function consolidateMemoryNotebook(
     const topProjs = Object.entries(nb.habits.recentProjects).sort((a, b) => b[1].count - a[1].count).slice(0, 4).map(([k]) => k).join("、");
 
     const payloadLines = [
-      `【现有长期达令画像】\n${nb.profile.length > 0 ? nb.profile.map((p) => `- ${p}`).join("\n") : "(暂无)"}`,
-      `【达令手动嘱咐（只读参考，不要重复照搬）】\n${userNotes.length > 0 ? userNotes.map((n) => `- ${n.text}`).join("\n") : "(暂无)"}`,
-      `【近期酒记随笔】\n${diaryNotes.length > 0 ? diaryNotes.map((n) => `- [${n.date}] ${n.text}`).join("\n") : "(暂无)"}`,
-      `【近期行为线索】\n常开应用：${topApps || "无"}；常听歌曲：${topSongs || "无"}；近期项目：${topProjs || "无"}；熬夜连击：${nb.stats.lateNightStreak}晚；轮盘战绩：达令${nb.roulette.wins}胜/醺儿${nb.roulette.losses}胜。`,
+      `【现有居民长期档案】\n${nb.profile.length > 0 ? nb.profile.map((p) => `- ${p}`).join("\n") : "(暂无)"}`,
+      `【居民手动备忘（只读参考，不要重复照搬）】\n${userNotes.length > 0 ? userNotes.map((n) => `- ${n.text}`).join("\n") : "(暂无)"}`,
+      `【近期观察日志】\n${diaryNotes.length > 0 ? diaryNotes.map((n) => `- [${n.date}] ${n.text}`).join("\n") : "(暂无)"}`,
+      `【近期行为线索】\n常开应用：${topApps || "无"}；常听歌曲：${topSongs || "无"}；近期项目：${topProjs || "无"}；熬夜连击：${nb.stats.lateNightStreak}晚；轮盘战绩：居民${nb.roulette.wins}胜/小子${nb.roulette.losses}胜。`,
       `【近期流水记录】\n${otherAutoNotes.slice(-8).map((n) => `- [${n.date}] ${n.text}`).join("\n") || "(暂无)"}`
     ].join("\n\n");
 
     const systemPrompt = [
-      "你是「梵·醺儿」的小酒本记忆整理器。请把零散酒记与行为线索蒸馏成精炼、稳定、无矛盾的【长期达令画像】。",
+      "你是「避难所小子 (Pip-Boy)」的终端记忆整理器。请把零散日志与行为线索蒸馏成精炼、稳定、无矛盾的【居民长期档案】。",
       "规则：",
-      "1) 只提炼值得跨周/跨月记住的稳定特征（音乐品味、作息习惯、偏好、性格印象、高频互动趣事），丢弃一次性流水账（如单次累计几瓶、某天吃一次某菜）。",
+      "1) 只提炼值得跨周/跨月记住的稳定特征（音乐品味、作息习惯、偏好、性格印象、高频互动趣事），丢弃一次性流水账。",
       "2) 严格忠于事实，禁止脑补未提供的行为细节（例如绝对不要把几次播放次数擅自臆测成「单曲循环」或「每天必听」）。",
-      "3) 合并语义重复项；如果新旧印象冲突，以较新的为准；不要照抄【达令手动嘱咐】里已经固定的条款。",
-      "4) 输出严格 JSON：{\"profile\": [\"...\", \"...\"]}，最多 6 条，每条 8~36 字，用自然简洁的中文，绝不提「程序员/码农/搬砖」，绝不称「六妹」。",
+      "3) 合并语义重复项；如果新旧印象冲突，以较新的为准；不要照抄【居民手动备忘】里已经固定的条款。",
+      "4) 输出严格 JSON：{\"profile\": [\"...\", \"...\"]}，最多 6 条，每条 8~36 字，用自然简洁的中文，绝不提「程序员/码农/搬砖」。",
       "5) 如果实在没有值得长期沉淀的特征，返回 {\"profile\": []}。"
     ].join("\n");
 
     recentInternalCalls.push({ atMs: Date.now(), modelHint: model });
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      "User-Agent": "fan-soule-pet/1.0",
-      "X-Fan-Soule-Internal": "1"
+      "User-Agent": "pipi-boy-pet/1.0",
+      "X-Pipi-Boy-Internal": "1"
     };
     if (cfg.apiKey) headers["Authorization"] = `Bearer ${cfg.apiKey}`;
 
@@ -894,7 +893,7 @@ export async function consolidateMemoryNotebook(
       distilled: false,
       profileCount: nb.profile.length,
       prunedDiary: 0,
-      summary: nb.maintenance.lastSummary || (gcParts.length > 0 ? gcParts.join(" · ") : "小酒本很整洁，无需删减")
+      summary: nb.maintenance.lastSummary || (gcParts.length > 0 ? gcParts.join(" · ") : "避难所日志很整洁，无需删减")
     };
   } finally {
     consolidationInFlight = false;
@@ -945,15 +944,15 @@ export async function chatWithTools(
   const wasWarmTurn = session.turns > 0;
   const deltasToAttach = pendingMemoryDeltas.slice();
   const userContent = buildCompactEventMessage(
-    { ...ctx, eventType: "达令主动找醺儿说话", eventDetail: cleanInput },
+    { ...ctx, eventType: "居民主动找避难所小子说话", eventDetail: cleanInput },
     deltasToAttach
   );
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "User-Agent": "fan-soule-pet/1.0",
+    "User-Agent": "pipi-boy-pet/1.0",
     "X-Session-Id": session.id,
-    "X-Fan-Soule-Internal": "1"
+    "X-Pipi-Boy-Internal": "1"
   };
   if (cfg.apiKey) headers["Authorization"] = `Bearer ${cfg.apiKey}`;
 

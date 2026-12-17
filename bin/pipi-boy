@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PORT="${PIPI_BOY_PORT:-19528}"
+PID_FILE="$ROOT/build/daemon.pid"
+LOG_FILE="$ROOT/build/daemon.log"
+APP_BUNDLE="$ROOT/build/PipiBoy.app"
+APP_BIN="$APP_BUNDLE/Contents/MacOS/PipiBoy"
+
+ensure_built() {
+  if [[ ! -x "$APP_BIN" ]]; then
+    bash "$ROOT/macos/build.sh"
+  fi
+}
+
+post_event() {
+  curl -sS -X POST "http://127.0.0.1:${PORT}/event" \
+    -H "Content-Type: application/json" \
+    -d "$1"
+  echo ""
+}
+
+cmd="${1:-start}"
+shift || true
+
+case "$cmd" in
+  start)
+    mkdir -p "$ROOT/build"
+    ensure_built
+    # Start daemon if not listening
+    if ! curl -sf "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1; then
+      nohup env PIPI_BOY_PORT="$PORT" bun run "$ROOT/daemon/server.ts" >"$LOG_FILE" 2>&1 &
+      echo $! > "$PID_FILE"
+      for _ in $(seq 1 20); do
+        if curl -sf "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1; then
+          break
+        fi
+        sleep 0.15
+      done
+      echo "👍 Pipi-Boy daemon started on http://127.0.0.1:${PORT}"
+    else
+      echo "👍 Pipi-Boy daemon already running on http://127.0.0.1:${PORT}"
+    fi
+    # Launch native macOS floating pet app
+    if ! pgrep -x PipiBoy >/dev/null 2>&1; then
+      open "$APP_BUNDLE"
+      echo "✨ Launched PipiBoy.app (look at window edge / menu bar 👍)"
+    else
+      echo "✨ PipiBoy.app is already running"
+    fi
+    ;;
+
+  stop)
+    pkill -x PipiBoy >/dev/null 2>&1 || true
+    if [[ -f "$PID_FILE" ]]; then
+      kill "$(cat "$PID_FILE")" >/dev/null 2>&1 || true
+      rm -f "$PID_FILE"
+    fi
+    listen_pid="$(lsof -tiTCP:${PORT} -sTCP:LISTEN 2>/dev/null || true)"
+    if [[ -n "$listen_pid" ]]; then
+      kill $listen_pid >/dev/null 2>&1 || true
+    fi
+    echo "🛑 Stopped PipiBoy app and daemon"
+    ;;
+
+  restart)
+    "$0" stop
+    sleep 0.4
+    "$0" start
+    ;;
+
+  status)
+    curl -sS "http://127.0.0.1:${PORT}/status" | python3 -m json.tool 2>/dev/null || echo "Daemon not running"
+    ;;
+
+  drink)
+    post_event '{"type":"drink","source":"cli"}'
+    ;;
+
+  quantum|ethanol)
+    post_event '{"type":"ethanol_shot","source":"cli"}'
+    ;;
+
+  radaway|sober)
+    post_event '{"type":"sober_up","source":"cli"}'
+    ;;
+
+  wiggle)
+    post_event '{"type":"wiggle_break","source":"cli"}'
+    ;;
+
+  timer)
+    dur="${1:-}"
+    if [[ -z "$dur" || "$dur" == "cancel" || "$dur" == "stop" ]]; then
+      curl -sS -X POST "http://127.0.0.1:${PORT}/timer" \
+        -H "Content-Type: application/json" \
+        -d '{"action":"cancel"}'
+      echo ""
+    else
+      shift || true
+      lbl="${*:-倒计时}"
+      sec="$(python3 - "$dur" << 'PY'
+import sys
+s = sys.argv[1].strip().lower()
+if s.endswith("h"): print(int(round(float(s[:-1]) * 3600)))
+elif s.endswith("m"): print(int(round(float(s[:-1]) * 60)))
+elif s.endswith("s"): print(int(round(float(s[:-1]))))
+else: print(int(round(float(s) * 60)))
+PY
+)"
+      payload="$(python3 - "$sec" "$lbl" << 'PY'
+import json, sys
+print(json.dumps({"action": "start", "seconds": int(sys.argv[1]), "label": sys.argv[2]}))
+PY
+)"
+      curl -sS -X POST "http://127.0.0.1:${PORT}/timer" \
+        -H "Content-Type: application/json" \
+        -d "$payload"
+      echo ""
+    fi
+    ;;
+
+  receipt)
+    open "http://127.0.0.1:${PORT}/receipt.html"
+    ;;
+
+  roulette)
+    open "http://127.0.0.1:${PORT}/roulette.html"
+    ;;
+
+  gallery)
+    open "http://127.0.0.1:${PORT}/gallery.html"
+    ;;
+
+  cocktail|supply)
+    cid="${1:-cola_mix}"
+    curl -sS -X POST "http://127.0.0.1:${PORT}/bar/order" \
+      -H "Content-Type: application/json" \
+      -d "{\"cocktailId\":\"${cid}\"}"
+    echo ""
+    ;;
+
+  music)
+    sub="${1:-toggle}"
+    case "$sub" in
+      toggle|playpause|next|previous)
+        curl -sS -X POST "http://127.0.0.1:${PORT}/music/control" \
+          -H "Content-Type: application/json" \
+          -d "{\"action\":\"${sub}\"}"
+        echo ""
+        ;;
+      demo)
+        echo "📻 Testing Diamond City Radio vibes (rock -> chill -> emo -> stop)..."
+        post_event '{"type":"music_mock","title":"Atom Bomb Baby","artist":"Five Stars","genre":"Rock","bpm":148,"durationMs":3500}' >/dev/null
+        sleep 2.8
+        post_event '{"type":"music_mock","title":"I Dont Want to Set the World on Fire","artist":"The Ink Spots","genre":"Jazz","bpm":82,"durationMs":3500}' >/dev/null
+        sleep 2.8
+        post_event '{"type":"music_mock","title":"End of the World","artist":"Skeeter Davis","genre":"Ballad","bpm":72,"durationMs":3500}' >/dev/null
+        sleep 2.5
+        post_event '{"type":"music_mock","playing":false}' >/dev/null
+        echo "✅ Radio demo complete!"
+        ;;
+      *)
+        echo "Usage: pipi-boy music {toggle|playpause|next|previous|demo}"
+        exit 1
+        ;;
+    esac
+    ;;
+
+  demo)
+    echo "🎬 Running Pipi-Boy demo sequence..."
+    post_event '{"type":"agent_start","source":"omp","paneId":"demo-1","project":"pipi-boy"}' >/dev/null
+    sleep 1.6
+    post_event '{"type":"tool_start","source":"pi","paneId":"demo-2","project":"vault-111","toolName":"bash"}' >/dev/null
+    sleep 1.6
+    post_event '{"type":"approval_requested","source":"omp","paneId":"demo-1","project":"pipi-boy","detail":"允许执行 rm -rf dist ?"}' >/dev/null
+    sleep 2.0
+    post_event '{"type":"git_commit","source":"git","message":"wip","insertions":12,"deletions":2}' >/dev/null
+    sleep 2.2
+    post_event '{"type":"agent_end","source":"omp","paneId":"demo-1","project":"pipi-boy","tokens":42000,"contextPct":88}' >/dev/null
+    sleep 2.4
+    post_event '{"type":"session_end","source":"omp","paneId":"demo-1"}' >/dev/null
+    post_event '{"type":"session_end","source":"pi","paneId":"demo-2"}' >/dev/null
+    echo "✅ Demo complete!"
+    ;;
+
+  install)
+    bash "$ROOT/integrations/install-integrations.sh"
+    ;;
+
+  emit)
+    post_event "${1:?Pass JSON payload}"
+    ;;
+
+  *)
+    echo "Usage: pipi-boy {start|stop|restart|status|drink|supply <house_wine|cola_mix|iced_tea|hell_martini|life_water|ice_water>|quantum|radaway|wiggle|timer <15m|cancel> [label]|roulette|gallery|receipt|music|demo|install|emit '<json>'}"
+    exit 1
+    ;;
+esac

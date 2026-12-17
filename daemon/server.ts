@@ -67,22 +67,22 @@ import {
   type ToolActionSummary
 } from "./llm.ts";
 
-const ROOT = process.env.FAN_SOULE_RESOURCES_DIR
-  ? path.resolve(process.env.FAN_SOULE_RESOURCES_DIR)
+const ROOT = (process.env.PIPI_BOY_RESOURCES_DIR || process.env.FAN_SOULE_RESOURCES_DIR)
+  ? path.resolve((process.env.PIPI_BOY_RESOURCES_DIR || process.env.FAN_SOULE_RESOURCES_DIR)!)
   : path.resolve(import.meta.dir, "..");
-const DATA_DIR = process.env.FAN_SOULE_DATA_DIR
-  ? path.resolve(process.env.FAN_SOULE_DATA_DIR)
+const DATA_DIR = (process.env.PIPI_BOY_DATA_DIR || process.env.FAN_SOULE_DATA_DIR)
+  ? path.resolve((process.env.PIPI_BOY_DATA_DIR || process.env.FAN_SOULE_DATA_DIR)!)
   : path.join(ROOT, "config");
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const CONFIG_PATH = path.join(ROOT, "config", "states.json");
 const USER_SETTINGS_PATH = path.join(DATA_DIR, "user-settings.json");
 const BAC_STATE_PATH = path.join(DATA_DIR, "bac-state.json");
-const LAUNCH_AGENT_PATH = path.join(os.homedir(), "Library", "LaunchAgents", "dev.wkk.fan-soule.plist");
+const LAUNCH_AGENT_PATH = path.join(os.homedir(), "Library", "LaunchAgents", "dev.pipi-boy.agent.plist");
 const WEB_DIR = path.join(ROOT, "web");
 const ASSETS_DIR = path.join(ROOT, "assets");
 
 const config = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
-const PORT = Number(process.env.FAN_SOULE_PORT || config.port || 19527);
+const PORT = Number(process.env.PIPI_BOY_PORT || process.env.FAN_SOULE_PORT || config.port || 19528);
 
 export interface UserSettings {
   anchorMode: "focused" | "kitty" | "edge_right" | "dock_bottom" | "free";
@@ -118,9 +118,9 @@ export interface UserSettings {
   launchAtLogin: boolean;
 }
 
-const VALID_WIGGLE_GIFS = new Set(["fan_57.gif", "fan_58.gif", "fan_51.gif", "fan_00.gif"]);
-const VALID_MUSIC_IDLE_GIFS = new Set(["fan_26.gif", "fan_38.gif", "fan_35.gif", "fan_33.gif", "fan_39.gif", "fan_46.gif"]);
-const VALID_MUSIC_HYPE_GIFS = new Set(["fan_28.gif", "fan_50.gif", "fan_48.gif", "fan_26.gif", "fan_34.gif", "fan_01.gif"]);
+const VALID_WIGGLE_GIFS = new Set(["pip_57.gif", "pip_58.gif", "pip_51.gif", "pip_00.gif"]);
+const VALID_MUSIC_IDLE_GIFS = new Set(["pip_26.gif", "pip_18.gif", "pip_19.gif", "pip_33.gif", "pip_39.gif", "pip_17.gif"]);
+const VALID_MUSIC_HYPE_GIFS = new Set(["pip_28.gif", "pip_08.gif", "pip_50.gif", "pip_29.gif", "pip_26.gif", "pip_01.gif"]);
 
 const DEFAULT_SETTINGS: UserSettings = {
   anchorMode: "focused",
@@ -132,12 +132,12 @@ const DEFAULT_SETTINGS: UserSettings = {
   wigglePatrol: false,
   crawlSpeed: 48,
   crawlIntervalSec: 45,
-  wiggleGifs: ["fan_57.gif", "fan_58.gif"],
+  wiggleGifs: ["pip_57.gif", "pip_58.gif"],
   dragEffects: true,
   musicEnabled: true,
   musicGrooveIntensity: 1.0,
-  musicIdleGifs: ["fan_26.gif", "fan_38.gif"],
-  musicHypeGifs: ["fan_26.gif", "fan_28.gif", "fan_50.gif", "fan_48.gif"],
+  musicIdleGifs: ["pip_26.gif", "pip_18.gif"],
+  musicHypeGifs: ["pip_26.gif", "pip_08.gif", "pip_28.gif", "pip_50.gif"],
   appSceneSync: true,
   magpieEnabled: true,
   llmEnabled: true,
@@ -164,20 +164,20 @@ function setLaunchAgent(enabled: boolean): boolean {
   try {
     if (enabled) {
       fs.mkdirSync(path.dirname(LAUNCH_AGENT_PATH), { recursive: true });
-      const appPath = process.env.FAN_SOULE_APP_PATH?.trim();
+      const appPath = (process.env.PIPI_BOY_APP_PATH || process.env.FAN_SOULE_APP_PATH)?.trim();
       const logDir = appPath
-        ? path.join(os.homedir(), "Library", "Logs", "FanSoule")
+        ? path.join(os.homedir(), "Library", "Logs", "PipiBoy")
         : path.join(ROOT, "build");
       fs.mkdirSync(logDir, { recursive: true });
       const programArgs = appPath
         ? `    <string>/usr/bin/open</string>\n    <string>-a</string>\n    <string>${appPath}</string>`
-        : `    <string>/bin/bash</string>\n    <string>${path.join(ROOT, "bin", "fan-soule")}</string>\n    <string>start</string>`;
+        : `    <string>/bin/bash</string>\n    <string>${path.join(ROOT, "bin", "pipi-boy")}</string>\n    <string>start</string>`;
       const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>dev.wkk.fan-soule</string>
+  <string>dev.pipi-boy.agent</string>
   <key>ProgramArguments</key>
   <array>
 ${programArgs}
@@ -373,7 +373,7 @@ const agents = new Map<string, AgentRecord>();
 const lastHerdrCompletionSeq = new Map<string, number>();
 
 let currentMood = "idle_sober";
-let currentGif = "fan_33.gif";
+let currentGif = "pip_33.gif";
 let animSeq = 1;
 let currentIsOneShot = false;
 let overrideMood: string | null = null;
@@ -394,7 +394,7 @@ let bacSaveTimer: ReturnType<typeof setTimeout> | null = null;
 function showMemeCard(file: string, tag: string, durationMs = 6800) {
   activeMemeCard = { file, tag, until: Date.now() + durationMs };
   recordSeenGif(file);
-  if (file === "fan_62.jpg") {
+  if (file === "pip_62.gif") {
     ethanolToastUntil = Math.max(ethanolToastUntil, Date.now() + durationMs);
   }
 }
@@ -406,7 +406,7 @@ function getActiveMemeCard(): { file: string; tag: string } | null {
   }
   activeMemeCard = null;
   if (now < ethanolToastUntil) {
-    return { file: "fan_62.jpg", tag: "🧪 生命之水 99.5% · 该醒酒了!" };
+    return { file: "pip_62.gif", tag: "☢️ 核子可乐·量子 99.5% · 快扎消辐宁!" };
   }
   return null;
 }
@@ -418,7 +418,7 @@ function checkAndAnnounceAchievements(delayMs = 2400) {
   setTimeout(() => {
     broadcast({
       type: "bubble",
-      text: `🏆 解锁酒馆成就「${first.icon} ${first.title}」— ${first.desc}`,
+      text: `🏆 解锁避难所成就「${first.icon} ${first.title}」— ${first.desc}`,
       tone: "success",
       durationMs: 5600
     });
@@ -428,7 +428,7 @@ function checkAndAnnounceAchievements(delayMs = 2400) {
 
 function orderCocktail(cocktailId: string, options: { silent?: boolean; source?: string } = {}) {
   const recipe = getCocktail(cocktailId);
-  if (!recipe) return { ok: false as const, error: "未知酒单" };
+  if (!recipe) return { ok: false as const, error: "未知补给项目" };
 
   ensureTodayStats();
   if (recipe.isSober) {
@@ -472,7 +472,7 @@ function orderCocktail(cocktailId: string, options: { silent?: boolean; source?:
   if (!options.silent) {
     speakLiving(
       recipe.llmEvent,
-      `${recipe.llmHint}（当前醉酒度 ${Math.round(bac)}%）`,
+      `${recipe.llmHint}（当前辐射值 ${Math.round(bac)}%）`,
       fallback,
       recipe.tone,
       recipe.isLifeWater ? 6500 : 5200
@@ -846,35 +846,35 @@ function buildDailyReceipt() {
     .slice(0, 3)
     .map(([name]) => name);
 
-  // Compute fun Tavern Rank & stamp
+  // Compute fun Vault-Tec Duty Rank & stamp
   const hour = new Date().getHours();
-  let rank = "🍷 微醺常客";
-  let stamp = "微醺";
-  let remark = "今天节奏稳稳的，收工前记得喝杯温水早点休息～";
+  let rank = "👍 模范避难所居民";
+  let stamp = "合格";
+  let remark = "今天 S.P.E.C.I.A.L. 状态稳稳的，收工前记得喝杯纯净水早点休息！";
   if (dailyStats.lifeWaterShots > 0 || dailyStats.peakBac >= 90) {
-    rank = "🧪 生命之水战神";
+    rank = "☢️ 发光海核子战神";
     stamp = "99.5%";
-    remark = "今天直接拉满 99.5% 生命之水！强度拉爆，今晚一定要好好睡一觉～";
+    remark = "今天直接拉满 99.5% 核子可乐·量子！辐射爆表但笑容依旧，今晚早点休整！";
   } else if (hour >= 0 && hour <= 4) {
-    rank = "🌙 深夜酒馆守夜人";
-    stamp = "深夜";
-    remark = "这么晚还在发光发热，梵醺儿给你留了最后一盏暖灯，快收工睡吧～";
+    rank = "🌙 避难所深夜值班员";
+    stamp = "宵禁";
+    remark = "这么晚还在坚守终端，Pip-Boy 给你留着一盏暖灯，快换睡衣拿精神饱满 Buff 吧！";
   } else if (dailyStats.successes >= 5 && dailyStats.errors <= 2) {
-    rank = "✨ 全绿优雅大师";
+    rank = "✨ V.A.T.S. 全绿神射手";
     stamp = "全绿";
-    remark = "今天顺得离谱，全绿干杯！这份战绩值得珍藏进小酒本～";
+    remark = "今天顺得离谱，全绿暴击！这份战绩已正式载入避难所光荣档案！";
   } else if (dailyStats.errors >= 5) {
-    rank = "🔥 拆弹硬核老友";
+    rank = "🔧 废土硬核排雷工兵";
     stamp = "硬核";
-    remark = "今天啃了不少硬骨头，虽然爆了几次红但都顶住啦，敬你一杯！";
+    remark = "今天排了不少硬核故障，虽然盖革表响过几次但全都稳稳顶住，敬你一瓶核子可乐！";
   } else if (totalTokens >= 200000 || magpieStatus.todayCostUsd >= 3) {
-    rank = "🚀 Token 豪饮大佬";
-    stamp = "豪饮";
-    remark = "今天 Token 畅饮如流水，AI 们都被你使唤得团团转啦～";
+    rank = "🪙 瓶盖大亨级指挥官";
+    stamp = "豪气";
+    remark = "今天 Token 如聚变核心般澎湃，整座避难所的终端都在为你全速运转！";
   } else if (activeMins < 20) {
-    rank = "🍵 佛系小酌派";
+    rank = "🥤 惬意联邦漫步者";
     stamp = "惬意";
-    remark = "今天很松弛嘛～不紧不慢小酌几口，劳逸结合最舒服！";
+    remark = "今天节奏松弛有度～晒晒太阳喝瓶核子可乐，劳逸结合最健康！";
   }
 
   return {
@@ -982,12 +982,12 @@ function pick<T>(arr: T[], fallback: T): T {
 
 function gifForState(stateKey: string): string {
   if (stateKey === "music_rock") {
-    return pick<string>(userSettings.musicHypeGifs, "fan_28.gif");
+    return pick<string>(userSettings.musicHypeGifs, "pip_28.gif");
   }
   if (stateKey === "music_groove" || stateKey === "music_chill" || stateKey === "music_emo") {
-    return pick<string>(userSettings.musicIdleGifs, "fan_26.gif");
+    return pick<string>(userSettings.musicIdleGifs, "pip_26.gif");
   }
-  return pick<string>(config.states[stateKey] || config.states.idle_sober, "fan_33.gif");
+  return pick<string>(config.states[stateKey] || config.states.idle_sober, "pip_33.gif");
 }
 
 const recentLines = new Map<string, string[]>();
@@ -1173,19 +1173,19 @@ function syncDrunkTierTransition(allowAnnounce: boolean) {
 
   if (prev === "sober" && next === "tipsy") {
     lastTierTransitionAt = now;
-    playSequence([{ mood: "idle_tipsy", gif: "fan_35.gif", durationMs: 2200 }]);
-    speakLiving("酒劲刚上来进入微醺状态", `BAC 刚升到 ${Math.round(bac)}%，脸颊开始发热有点微醺`, lineFor("tier_to_tipsy"), "normal", 4600);
+    playSequence([{ mood: "idle_tipsy", gif: "pip_35.gif", durationMs: 2200 }]);
+    speakLiving("盖革计数器嘀嗒响起进入轻度辐射状态", `RADS 刚升到 ${Math.round(bac)}%，轻微发荧光但干劲满满`, lineFor("tier_to_tipsy"), "normal", 4600);
   } else if ((prev === "tipsy" || prev === "sober") && next === "drunk") {
     lastTierTransitionAt = now;
     playSequence([
-      { mood: "dizzy", gif: "fan_12.gif", durationMs: 2200, oneShot: true },
-      { mood: "idle_drunk", gif: "fan_46.gif", durationMs: 2000 }
+      { mood: "dizzy", gif: "pip_12.gif", durationMs: 2200, oneShot: true },
+      { mood: "idle_drunk", gif: "pip_46.gif", durationMs: 2000 }
     ]);
-    speakLiving("酒劲上头进入醉酒状态", `BAC 刚升到 ${Math.round(bac)}%，开始醉眼朦胧有点大舌头`, lineFor("tier_to_drunk"), "normal", 5000);
+    speakLiving("辐射值飙升进入重度辐射状态", `RADS 刚升到 ${Math.round(bac)}%，开始发绿光并濒临触发书呆子之怒`, lineFor("tier_to_drunk"), "normal", 5000);
   } else if ((prev === "drunk" || prev === "lifewater") && next === "sober") {
     lastTierTransitionAt = now;
-    playSequence([{ mood: "idle_sober", gif: "fan_34.gif", durationMs: 2000 }]);
-    speakLiving("酒劲自然散去重新清醒过来", "慢慢醒酒了，松了口气恢复精神", lineFor("tier_sobered"), "success", 4400);
+    playSequence([{ mood: "idle_sober", gif: "pip_34.gif", durationMs: 2000 }]);
+    speakLiving("辐射自然消退重新回到安全全绿区间", "辐射退散了，松了口气恢复阳光微笑", lineFor("tier_sobered"), "success", 4400);
   }
 }
 
@@ -1196,7 +1196,7 @@ function maybeRunDrunkAutonomy(idleSec: number, hasActiveAgent: boolean): boolea
   }
   const tier = drunkTier();
 
-  // Lifewater survival instinct: after ~3.5 min stuck at >=90%, autonomously pours herself ice water!
+  // Quantum rads survival instinct: after ~3.5 min stuck at >=90%, autonomously takes RadAway!
   if (tier === "lifewater") {
     if (lifewaterEnteredAt > 0 && now - lifewaterEnteredAt >= 210_000) {
       lastDrunkAutonomyAt = now;
@@ -1207,42 +1207,42 @@ function maybeRunDrunkAutonomy(idleSec: number, hasActiveAgent: boolean): boolea
       ethanolToastUntil = 0;
       scheduleSaveBacState();
       playSequence([
-        { mood: "drinking", gif: "fan_07.gif", durationMs: 1250, oneShot: true },
-        { mood: "idle_drunk", gif: "fan_34.gif", durationMs: 2200 }
+        { mood: "drinking", gif: "pip_07.gif", durationMs: 1250, oneShot: true },
+        { mood: "idle_drunk", gif: "pip_34.gif", durationMs: 2200 }
       ]);
-      speakLiving("喝太猛自己偷喝冰水缓一缓", `99.5%生命之水顶太久了，自己倒了杯冰水降到 ${Math.round(bac)}%`, lineFor("auto_self_sober"), "normal", 5200);
+      speakLiving("辐射太高自己偷偷喝纯净水降辐射", `99.5%核子量子顶太久了，自己喝了纯净水降到 ${Math.round(bac)}%`, lineFor("auto_self_sober"), "normal", 5200);
       return true;
     }
     if (idleSec >= 6 && now - lastDrunkAutonomyAt >= 85_000) {
       lastDrunkAutonomyAt = now;
-      playSequence([{ mood: "ethanol", gif: Math.random() < 0.5 ? "fan_16.gif" : "fan_46.gif", durationMs: 2000 }]);
+      playSequence([{ mood: "ethanol", gif: Math.random() < 0.5 ? "pip_16.gif" : "pip_46.gif", durationMs: 2000 }]);
       if (now - lastDrunkSpeechAt >= 200_000) {
         lastDrunkSpeechAt = now;
-        speakLiving("99.5%生命之水醉醺醺自言自语", "天旋地转打酒嗝，晕乎乎胡言乱语或念叨想喝水", lineFor("auto_drunk_truth"), "ethanol", 4800);
+        speakLiving("99.5%核子量子超辐射状态下自言自语", "盖革表狂响、浑身发蓝绿荧光，用50年代复古播音腔强装乐观", lineFor("auto_drunk_truth"), "ethanol", 4800);
       }
       return true;
     }
     return false;
   }
 
-  // Drunk (70-89%): periodic micro-nap startle-awake OR drunk truth/hiccup
+  // High rads (70-89%): periodic startle OR candid wasteland remark
   if (tier === "drunk") {
     if (idleSec >= 8 && now - lastDrunkAutonomyAt >= 120_000) {
       lastDrunkAutonomyAt = now;
       if (Math.random() < 0.52) {
         playSequence([
-          { mood: "sleepy", gif: "fan_25.gif", durationMs: 2100 },
-          { mood: "idle_drunk", gif: "fan_40.gif", durationMs: 1700 }
+          { mood: "sleepy", gif: "pip_25.gif", durationMs: 2100 },
+          { mood: "idle_drunk", gif: "pip_40.gif", durationMs: 1700 }
         ]);
         if (now - lastDrunkSpeechAt >= 210_000) {
           lastDrunkSpeechAt = now;
           sendBubble(lineFor("auto_drunk_nod"), "normal", 4400);
         }
       } else {
-        playSequence([{ mood: "idle_drunk", gif: "fan_46.gif", durationMs: 2000 }]);
+        playSequence([{ mood: "idle_drunk", gif: "pip_46.gif", durationMs: 2000 }]);
         if (now - lastDrunkSpeechAt >= 210_000) {
           lastDrunkSpeechAt = now;
-          speakLiving("喝醉了酒后吐真言", `当前醉酒度 ${Math.round(bac)}%，忍不住对朋友说一句软软的酒话或真心话`, lineFor("auto_drunk_truth"), "normal", 5000);
+          speakLiving("高辐射状态忍不住跟居民说句暖心废土心里话", `当前辐射值 ${Math.round(bac)}%，嘴硬竖大拇指顺便吐露真心话`, lineFor("auto_drunk_truth"), "normal", 5000);
         }
       }
       return true;
@@ -1250,14 +1250,14 @@ function maybeRunDrunkAutonomy(idleSec: number, hasActiveAgent: boolean): boolea
     return false;
   }
 
-  // Tipsy (35-69%): cozy raised glass or warm candid remark
+  // Mild rads (35-69%): cozy mug or warm candid remark
   if (tier === "tipsy") {
     if (idleSec >= 10 && idleSec <= 115 && now - lastDrunkAutonomyAt >= 240_000) {
       lastDrunkAutonomyAt = now;
-      playSequence([{ mood: "drinking", gif: "fan_03.gif", durationMs: 1370, oneShot: true }]);
+      playSequence([{ mood: "drinking", gif: "pip_03.gif", durationMs: 1370, oneShot: true }]);
       if (now - lastDrunkSpeechAt >= 300_000) {
         lastDrunkSpeechAt = now;
-        speakLiving("微醺放松主动搭话", `微醺 ${Math.round(bac)}%，顺着当前窗口或音乐轻松地搭一句暖心闲聊`, lineFor("auto_tipsy"), "normal", 4800);
+        speakLiving("轻度辐射放松主动搭话", `当前辐射值 ${Math.round(bac)}%，顺着当前窗口或电台音乐轻松地搭一句复古播音闲聊`, lineFor("auto_tipsy"), "normal", 4800);
       }
       return true;
     }
@@ -1499,7 +1499,7 @@ function handleEvent(ev: Record<string, any>) {
       upsertAgent(agentId, { label, source, status: "working", detail: ev.detail || "思考中" });
       if (wasIdle && !seqTimer) {
         // Wake up lift-head one-shot (fan_02) -> settles smoothly into desk chin-rest thinking (fan_25)!
-        playSequence([{ mood: "thinking", gif: "fan_02.gif", durationMs: 1430, oneShot: true }]);
+        playSequence([{ mood: "thinking", gif: "pip_02.gif", durationMs: 1430, oneShot: true }]);
       } else {
         refreshMood();
         broadcastSnapshot();
@@ -1540,22 +1540,22 @@ function handleEvent(ev: Record<string, any>) {
         upsertAgent(agentId, { label, source, status: "error", detail: `${toolName} 报错` });
         if (errorStreak >= 3) {
           playSequence([
-            { mood: "dizzy", gif: "fan_21.gif", durationMs: 1540, oneShot: true },
-            { mood: "dizzy", gif: "fan_46.gif", durationMs: 3600 }
+            { mood: "dizzy", gif: "pip_21.gif", durationMs: 1540, oneShot: true },
+            { mood: "dizzy", gif: "pip_46.gif", durationMs: 3600 }
           ]);
           sendBubble(lineFor("error_streak"), "error", 5800);
         } else {
           playSequence([
-            { mood: "error", gif: "fan_47.gif", durationMs: 1800 },
-            { mood: "error", gif: "fan_52.gif", durationMs: 1800 }
+            { mood: "error", gif: "pip_47.gif", durationMs: 1800 },
+            { mood: "error", gif: "pip_52.gif", durationMs: 1800 }
           ]);
           sendBubble(ev.message ? `报错啦：${String(ev.message).slice(0, 48)}` : lineFor("error"), "error", 4800);
         }
       } else if (ev.testPassed) {
         errorStreak = 0;
         playSequence([
-          { mood: "success", gif: "fan_29.gif", durationMs: 960, oneShot: true },
-          { mood: "success", gif: "fan_50.gif", durationMs: 2800 }
+          { mood: "success", gif: "pip_29.gif", durationMs: 960, oneShot: true },
+          { mood: "success", gif: "pip_50.gif", durationMs: 2800 }
         ]);
         sendBubble(lineFor("success"), "success", 4800);
       } else {
@@ -1576,7 +1576,7 @@ function handleEvent(ev: Record<string, any>) {
         herdrPaneId: ev.paneId ? String(ev.paneId) : undefined,
         ttlMs: 60000
       });
-      playSequence([{ mood: "waiting_approval", gif: "fan_17.gif", durationMs: 660, oneShot: true }]);
+      playSequence([{ mood: "waiting_approval", gif: "pip_17.gif", durationMs: 660, oneShot: true }]);
       sendBubble(ev.detail ? `审批请求：${String(ev.detail).slice(0, 44)}` : lineFor("waiting_approval"), "normal", 7000);
       break;
     }
@@ -1622,15 +1622,15 @@ function handleEvent(ev: Record<string, any>) {
         });
         if (errorStreak >= 3) {
           playSequence([
-            { mood: "dizzy", gif: "fan_21.gif", durationMs: 1540, oneShot: true },
-            { mood: "dizzy", gif: "fan_46.gif", durationMs: 3800 }
+            { mood: "dizzy", gif: "pip_21.gif", durationMs: 1540, oneShot: true },
+            { mood: "dizzy", gif: "pip_46.gif", durationMs: 3800 }
           ]);
           sendBubble(lineFor("error_streak"), "error", 5800);
         } else {
           playSequence([
-            { mood: "error", gif: "fan_47.gif", durationMs: 1900 },
-            { mood: "error", gif: "fan_20.gif", durationMs: 1370, oneShot: true },
-            { mood: "error", gif: "fan_46.gif", durationMs: 1600 }
+            { mood: "error", gif: "pip_47.gif", durationMs: 1900 },
+            { mood: "error", gif: "pip_20.gif", durationMs: 1370, oneShot: true },
+            { mood: "error", gif: "pip_46.gif", durationMs: 1600 }
           ]);
           sendBubble(lineFor("error"), "error", 5000);
         }
@@ -1647,8 +1647,8 @@ function handleEvent(ev: Record<string, any>) {
             herdrPaneId: ev.paneId ? String(ev.paneId) : undefined
           });
           playSequence([
-            { mood: "success", gif: "fan_29.gif", durationMs: 960, oneShot: true },
-            { mood: "success", gif: "fan_50.gif", durationMs: 2800 }
+            { mood: "success", gif: "pip_29.gif", durationMs: 960, oneShot: true },
+            { mood: "success", gif: "pip_50.gif", durationMs: 2800 }
           ]);
           sendBubble(ev.summary || lineFor("success"), "success", 4800);
         } else {
@@ -1675,8 +1675,8 @@ function handleEvent(ev: Record<string, any>) {
       if (isSloppy) {
         addBac(4, true);
         playSequence([
-          { mood: "deadpan", gif: bac >= 55 ? "fan_16.gif" : "fan_14.gif", durationMs: 620, oneShot: true },
-          { mood: "deadpan", gif: "fan_44.gif", durationMs: 3600 }
+          { mood: "deadpan", gif: bac >= 55 ? "pip_16.gif" : "pip_14.gif", durationMs: 620, oneShot: true },
+          { mood: "deadpan", gif: "pip_44.gif", durationMs: 3600 }
         ]);
         speakLiving("敷衍提交吐槽", detail, lineFor("sloppy_commit", { msg: msg || "(空)" }), "normal", 5800);
       } else if (del > ins + 20) {
@@ -1684,12 +1684,12 @@ function handleEvent(ev: Record<string, any>) {
         playSequence(
           tier === "drunk" || tier === "lifewater"
             ? [
-                { mood: "drinking", gif: "fan_03.gif", durationMs: 1370, oneShot: true },
-                { mood: "ethanol", gif: "fan_01.gif", durationMs: 2200 }
+                { mood: "drinking", gif: "pip_03.gif", durationMs: 1370, oneShot: true },
+                { mood: "ethanol", gif: "pip_01.gif", durationMs: 2200 }
               ]
             : [
-                { mood: "success", gif: "fan_06.gif", durationMs: 3430, oneShot: true },
-                { mood: "success", gif: "fan_50.gif", durationMs: 2200 }
+                { mood: "success", gif: "pip_06.gif", durationMs: 3430, oneShot: true },
+                { mood: "success", gif: "pip_50.gif", durationMs: 2200 }
               ]
         );
         speakLiving("漂亮重构净删代码庆祝", detail, lineFor("clean_refactor", { net: del - ins }), "success", 5800);
@@ -1698,12 +1698,12 @@ function handleEvent(ev: Record<string, any>) {
         playSequence(
           tier === "drunk" || tier === "lifewater"
             ? [
-                { mood: "drinking", gif: "fan_03.gif", durationMs: 1370, oneShot: true },
-                { mood: "idle_drunk", gif: "fan_15.gif", durationMs: 1800 }
+                { mood: "drinking", gif: "pip_03.gif", durationMs: 1370, oneShot: true },
+                { mood: "idle_drunk", gif: "pip_15.gif", durationMs: 1800 }
               ]
             : [
-                { mood: "drinking", gif: "fan_04.gif", durationMs: 2000, oneShot: true },
-                { mood: "success", gif: "fan_38.gif", durationMs: 1800 }
+                { mood: "drinking", gif: "pip_04.gif", durationMs: 2000, oneShot: true },
+                { mood: "success", gif: "pip_38.gif", durationMs: 1800 }
               ]
         );
         const fallback = tier === "drunk" || tier === "lifewater"
@@ -1722,8 +1722,8 @@ function handleEvent(ev: Record<string, any>) {
       if (/git\s+push.*(--force|\s-f\b)/i.test(cmd) || /rm\s+-rf\s+/i.test(cmd)) {
         addBac(18);
         playSequence([
-          { mood: "fatal", gif: "fan_43.gif", durationMs: 1200 },
-          { mood: "fatal", gif: "fan_24.gif", durationMs: 3800 }
+          { mood: "fatal", gif: "pip_43.gif", durationMs: 1200 },
+          { mood: "fatal", gif: "pip_24.gif", durationMs: 3800 }
         ]);
         sendBubble(lineFor("force_push"), "ethanol", 6000);
         break;
@@ -1744,14 +1744,14 @@ function handleEvent(ev: Record<string, any>) {
         }
         if (errorStreak >= 3) {
           playSequence([
-            { mood: "dizzy", gif: "fan_21.gif", durationMs: 1540, oneShot: true },
-            { mood: "dizzy", gif: "fan_46.gif", durationMs: 3200 }
+            { mood: "dizzy", gif: "pip_21.gif", durationMs: 1540, oneShot: true },
+            { mood: "dizzy", gif: "pip_46.gif", durationMs: 3200 }
           ]);
           sendBubble(lineFor("error_streak"), "error", 5200);
         } else if (isTestOrBuild || dur >= 3) {
           playSequence([
-            { mood: "error", gif: "fan_47.gif", durationMs: 1800 },
-            { mood: "error", gif: "fan_52.gif", durationMs: 1800 }
+            { mood: "error", gif: "pip_47.gif", durationMs: 1800 },
+            { mood: "error", gif: "pip_52.gif", durationMs: 1800 }
           ]);
           sendBubble(`命令翻车了 (exit ${code})：${cmd.slice(0, 32)}`, "error", 4800);
         }
@@ -1765,8 +1765,8 @@ function handleEvent(ev: Record<string, any>) {
           herdrPaneId: ev.paneId ? String(ev.paneId) : undefined
         });
         playSequence([
-          { mood: "success", gif: "fan_29.gif", durationMs: 960, oneShot: true },
-          { mood: "success", gif: "fan_50.gif", durationMs: 2600 }
+          { mood: "success", gif: "pip_29.gif", durationMs: 960, oneShot: true },
+          { mood: "success", gif: "pip_50.gif", durationMs: 2600 }
         ]);
         sendBubble(isTestOrBuild ? lineFor("success") : `耗时 ${Math.round(dur)}s 的命令跑完啦！🍷`, "success", 4600);
       }
@@ -1786,32 +1786,32 @@ function handleEvent(ev: Record<string, any>) {
       recordCocktailOrder("house_wine");
       if (prevTier === "lifewater" || prevTier === "drunk") {
         playSequence([
-          { mood: "dizzy", gif: "fan_12.gif", durationMs: 2600, oneShot: true },
-          { mood: "idle_drunk", gif: "fan_37.gif", durationMs: 1800 }
+          { mood: "dizzy", gif: "pip_12.gif", durationMs: 2600, oneShot: true },
+          { mood: "idle_drunk", gif: "pip_37.gif", durationMs: 1800 }
         ]);
         if (!ev.silent) {
           speakLiving(
-            "已经很醉了还被喂了一杯酒",
-            `当前醉酒度 ${Math.round(bac)}%，醉眼朦胧地念叨喝太高啦`,
-            lineFor("drink_drunk") || "唔…已经喝得够高啦…再喝就真趴桌了…🍷",
+            "高辐射状态下又喝了一瓶核子可乐",
+            `当前辐射值 ${Math.round(bac)}%，全身发绿光却依然乐观点赞`,
+            lineFor("drink_drunk") || "呃…辐射表快转冒烟了居民！快赏一针消辐宁吧…☢️",
             "normal",
             4800
           );
         }
       } else if (prevTier === "tipsy") {
         playSequence([
-          { mood: "drinking", gif: "fan_10.gif", durationMs: 2620, oneShot: true }
+          { mood: "drinking", gif: "pip_10.gif", durationMs: 2200, oneShot: true }
         ]);
         if (!ev.silent) {
-          speakLiving("微醺状态下又喝了一杯酒", `当前醉酒度 ${Math.round(bac)}%，微醺开心有点上头`, lineFor("drink_tipsy") || lineFor("drink"), "normal", 4800);
+          speakLiving("轻度辐射状态下又喝了一瓶核子可乐", `当前辐射值 ${Math.round(bac)}%，核子气泡上头干劲十足`, lineFor("drink_tipsy") || lineFor("drink"), "normal", 4800);
         }
       } else {
         playSequence([
-          { mood: "drinking", gif: "fan_03.gif", durationMs: 1370, oneShot: true },
-          { mood: "drinking", gif: "fan_08.gif", durationMs: 3290, oneShot: true }
+          { mood: "drinking", gif: "pip_03.gif", durationMs: 1370, oneShot: true },
+          { mood: "drinking", gif: "pip_06.gif", durationMs: 2600, oneShot: true }
         ]);
         if (!ev.silent) {
-          speakLiving("清醒时喝了一杯酒", `刚喝完一杯，当前醉酒度 ${Math.round(bac)}%`, lineFor("drink"), "normal", 4800);
+          speakLiving("安全状态下喝了一瓶经典核子可乐", `刚喝完核子可乐喜提瓶盖，当前辐射值 ${Math.round(bac)}%`, lineFor("drink"), "normal", 4800);
         }
       }
       checkAndAnnounceAchievements(2800);
@@ -1829,7 +1829,7 @@ function handleEvent(ev: Record<string, any>) {
       dailyStats.lifeWaterShots += 1;
       addBac(38, true);
       ethanolToastUntil = Date.now() + 6500;
-      showMemeCard("fan_62.jpg", "🧪 99.5% 无水乙醇生命之水 · +38% 暴击！", 6500);
+      showMemeCard("pip_62.gif", "☢️ 99.5% 核子可乐·量子 · +38% RADS 暴击！", 6500);
       if (bac >= 90) {
         ethanolAlerted = true;
         lifewaterEnteredAt = Date.now();
@@ -1837,20 +1837,20 @@ function handleEvent(ev: Record<string, any>) {
       recordDrink(true);
       recordCocktailOrder("life_water");
       if (Math.random() < 0.5) {
-        const hypeGif = Math.random() < 0.5 ? "fan_09.gif" : "fan_11.gif";
-        const hypeDur = hypeGif === "fan_09.gif" ? 3580 : 2930;
+        const hypeGif = Math.random() < 0.5 ? "pip_09.gif" : "pip_11.gif";
+        const hypeDur = hypeGif === "pip_09.gif" ? 2600 : 2400;
         playSequence([
           { mood: "ethanol", gif: hypeGif, durationMs: hypeDur, oneShot: true },
-          { mood: "ethanol", gif: "fan_01.gif", durationMs: 2600 }
+          { mood: "ethanol", gif: "pip_01.gif", durationMs: 2600 }
         ]);
       } else {
         playSequence([
-          { mood: "ethanol", gif: "fan_13.gif", durationMs: 4330, oneShot: true },
-          { mood: "ethanol", gif: "fan_01.gif", durationMs: 1800 }
+          { mood: "ethanol", gif: "pip_13.gif", durationMs: 2800, oneShot: true },
+          { mood: "ethanol", gif: "pip_01.gif", durationMs: 1800 }
         ]);
       }
       if (!ev.silent) {
-        speakLiving("被灌了一整瓶99.5%生命之水", "瞬间上头起飞，说一句醉醺醺又好笑的话", lineFor("ethanol_shot"), "ethanol", 6500);
+        speakLiving("被灌了一整瓶99.5%核子可乐·量子", "全身发出炫目蓝绿荧光、盖革表狂响，用50年代复古播音腔强装乐观", lineFor("ethanol_shot"), "ethanol", 6500);
       }
       checkAndAnnounceAchievements(2800);
       break;
@@ -1877,11 +1877,11 @@ function handleEvent(ev: Record<string, any>) {
       scheduleSaveBacState();
       recordSoberUp();
       playSequence([
-        { mood: "drinking", gif: "fan_07.gif", durationMs: 1250, oneShot: true },
-        { mood: "idle_sober", gif: "fan_31.gif", durationMs: 780, oneShot: true }
+        { mood: "drinking", gif: "pip_07.gif", durationMs: 1250, oneShot: true },
+        { mood: "idle_sober", gif: "pip_31.gif", durationMs: 780, oneShot: true }
       ]);
       if (!ev.silent) {
-        speakLiving("被达令喂了冰水醒酒（清水局）", "先炸毛抱怨「你该不会光让我喝水吧」，又勉强承认头清醒多了", lineFor("sober_up"), "success", 4400);
+        speakLiving("居民给避难所小子注射了消辐宁并递上纯净水", "开心汇报辐射清零、全绿健康重启", lineFor("sober_up"), "success", 4400);
       }
       checkAndAnnounceAchievements(2800);
       break;
@@ -1893,53 +1893,53 @@ function handleEvent(ev: Record<string, any>) {
       const tier = drunkTier();
       if (ev.doubleClick) {
         if (tier === "lifewater") {
-          playSequence([{ mood: "ethanol", gif: "fan_01.gif", durationMs: 2200 }]);
-          speakLiving("99.5%生命之水超醉状态下被达令双击干杯", "疯批亢奋地大笑举杯，想把达令永远留进万魔殿", lineFor("pet_lifewater") || "哈哈哈！！99.5% 生命之水上头啦达令！快看万魔殿都在转圈圈！🔥", "ethanol", 4000);
+          playSequence([{ mood: "ethanol", gif: "pip_01.gif", durationMs: 2200 }]);
+          speakLiving("99.5%核子量子超辐射状态下被居民双击互动", "浑身发光兴奋播报盖革表唱起歌剧", lineFor("pet_lifewater") || "哈哈哈！！99.5% 核子量子满载！我已经进化成发光避难所小子啦！☢️", "ethanol", 4000);
         } else if (tier === "drunk") {
           playSequence([
-            { mood: "dizzy", gif: "fan_13.gif", durationMs: 2600, oneShot: true },
-            { mood: "idle_drunk", gif: "fan_46.gif", durationMs: 1500 }
+            { mood: "dizzy", gif: "pip_13.gif", durationMs: 2400, oneShot: true },
+            { mood: "idle_drunk", gif: "pip_46.gif", durationMs: 1500 }
           ]);
-          speakLiving("醉醺醺时被达令双击干杯", "大舌头迷糊举杯，黏人撒娇又嘴硬说自己没醉", lineFor("pet_drunk") || "嗝…再碰一下杯达令…但我真快把灵魂喝吐出来啦…🍷", "normal", 4000);
+          speakLiving("高辐射状态时被居民双击互动", "全身泛绿光但依然倔强竖大拇指", lineFor("pet_drunk") || "嘿嘿…虽然身上发绿光了，但我的大拇指依然稳如磐石！👍", "normal", 4000);
         } else if (tier === "tipsy") {
-          playSequence([{ mood: "drinking", gif: "fan_08.gif", durationMs: 2400, oneShot: true }]);
-          speakLiving("微醺状态下被达令双击干杯", "脸红甜腻地小酌一口，撩人邀请再喝一杯", lineFor("pet_tipsy") || "微醺的时候跟达令碰杯最犯规了♪ 再来一口嘛！🍷", "success", 3800);
+          playSequence([{ mood: "drinking", gif: "pip_06.gif", durationMs: 2400, oneShot: true }]);
+          speakLiving("轻度辐射状态下被居民双击干杯", "活力满满举起核子可乐点赞", lineFor("pet_tipsy") || "轻度辐射反而干劲十足！再来一瓶核子可乐吧居民！🥤", "success", 3800);
         } else {
-          playSequence([{ mood: "success", gif: "fan_04.gif", durationMs: 2100, oneShot: true }]);
-          speakLiving("清醒时被达令双击干杯", "游刃有余的酒之恶魔开心举杯，甜俏调戏达令", lineFor("double_click") || "哇——干杯达令♪ 🍷✨", "success", 3600);
+          playSequence([{ mood: "success", gif: "pip_54.gif", durationMs: 2100, oneShot: true }]);
+          speakLiving("安全状态下被居民双击互动", "避难所小子灿烂微笑竖起大拇指给居民打气", lineFor("double_click") || "铛铛——避难所小子闪现点赞！👍✨", "success", 3600);
         }
       } else {
         if (tier === "lifewater") {
           playSequence([
-            { mood: "ethanol", gif: "fan_16.gif", durationMs: 1200 },
-            { mood: "ethanol", gif: "fan_01.gif", durationMs: 1600 }
+            { mood: "ethanol", gif: "pip_16.gif", durationMs: 1200 },
+            { mood: "ethanol", gif: "pip_01.gif", durationMs: 1600 }
           ]);
-          speakLiving("喝了99.5%生命之水超醉时被达令戳", "粉切癫又可爱的酒疯感，粘着达令胡言乱语", lineFor("pet_lifewater") || "嘿嘿嘿亲爱的…灵魂都要烧起来啦！干脆永远留在这里跟我干杯吧！🔥", "ethanol", 3800);
+          speakLiving("99.5%核子量子满载时被居民轻戳", "笑称自己不插电就能当避难所应急照明灯", lineFor("pet_lifewater") || "盖革计数器拉满啦！居民快看，我不插电都能照亮桌面！☢️", "ethanol", 3800);
         } else if (tier === "drunk") {
           playSequence([
-            { mood: "idle_drunk", gif: "fan_37.gif", durationMs: 1500 },
-            { mood: "idle_drunk", gif: "fan_46.gif", durationMs: 1400 }
+            { mood: "idle_drunk", gif: "pip_37.gif", durationMs: 1500 },
+            { mood: "idle_drunk", gif: "pip_46.gif", durationMs: 1400 }
           ]);
-          speakLiving("喝醉时被达令戳了一下", "晕乎乎眼神发飘，直球病娇黏人撒娇", lineFor("pet_drunk") || "唔…达令怎么变成两个了…别乱晃呀，让我靠一下嘛…嗝…", "normal", 3600);
+          speakLiving("高辐射状态时被居民戳了一下", "晃悠着提醒居民准备一针消辐宁", lineFor("pet_drunk") || "呜哇…辐射值偏高眼前全在泛绿光啦！快赏一针消辐宁吧…☢️", "normal", 3600);
         } else if (tier === "tipsy") {
           playSequence([
-            { mood: "idle_tipsy", gif: "fan_35.gif", durationMs: 1200 },
-            { mood: "petted", gif: "fan_36.gif", durationMs: 1400 }
+            { mood: "idle_tipsy", gif: "pip_35.gif", durationMs: 1200 },
+            { mood: "petted", gif: "pip_36.gif", durationMs: 1400 }
           ]);
-          speakLiving("微醺状态被达令戳了一下", "恶魔架子松动、脸红爱撒娇地回应", lineFor("pet_tipsy") || "诶嘿…脸颊热热的被达令戳到了，你手好暖呀…再来一口嘛♪", "normal", 3500);
+          speakLiving("轻度辐射状态被居民戳了一下", "乐观播报魅力临时加一", lineFor("pet_tipsy") || "嘿嘿，轻度辐射亢奋中～被居民戳到笑得更灿烂啦！👍", "normal", 3500);
         } else {
           const r = Math.random();
           if (r < 0.45) {
             playSequence([
-              { mood: "petted", gif: "fan_49.gif", durationMs: 950, oneShot: true },
-              { mood: "petted", gif: "fan_38.gif", durationMs: 1450 }
+              { mood: "petted", gif: "pip_49.gif", durationMs: 950, oneShot: true },
+              { mood: "petted", gif: "pip_38.gif", durationMs: 1450 }
             ]);
           } else if (r < 0.75) {
-            playSequence([{ mood: "petted", gif: "fan_26.gif", durationMs: 1900 }]);
+            playSequence([{ mood: "petted", gif: "pip_26.gif", durationMs: 1900 }]);
           } else {
-            playSequence([{ mood: "petted", gif: "fan_48.gif", durationMs: 1900 }]);
+            playSequence([{ mood: "petted", gif: "pip_48.gif", durationMs: 1900 }]);
           }
-          speakLiving("清醒状态被达令戳了戳", "甜俏调戏达令，半开玩笑威胁再戳就把你抓进万魔殿罚酒", lineFor("petted"), "normal", 3400);
+          speakLiving("安全状态被居民戳了戳", "避难所小子开心互动并提到狗肉或大拇指认证", lineFor("petted"), "normal", 3400);
         }
       }
       break;
@@ -1952,16 +1952,16 @@ function handleEvent(ev: Record<string, any>) {
       const tier = drunkTier();
       if (tier === "drunk" || tier === "lifewater") {
         playSequence([
-          { mood: "dizzy", gif: "fan_21.gif", durationMs: 1540, oneShot: true },
-          { mood: "dizzy", gif: "fan_46.gif", durationMs: 2400 }
+          { mood: "dizzy", gif: "pip_21.gif", durationMs: 1540, oneShot: true },
+          { mood: "dizzy", gif: "pip_46.gif", durationMs: 2400 }
         ]);
-        speakLiving("醉醺醺时被连续戳了4下", "头晕目眩抗议别晃了酒要洒了", lineFor("poke_drunk") || "别、别连戳啦…本来就醉着呢，天旋地转要晕啦！💫", "normal", 4400);
+        speakLiving("高辐射状态时被连续快速戳了4下", "头晕目眩抗议高辐射下禁止剧烈摇晃吉祥物", lineFor("poke_drunk") || "哇别连戳啦居民！！辐射值这么高再晃真要核爆咯！💫", "normal", 4400);
       } else {
         playSequence([
-          { mood: "dizzy", gif: "fan_56.gif", durationMs: 1000, oneShot: true },
-          { mood: "deadpan", gif: "fan_45.gif", durationMs: 2400 }
+          { mood: "dizzy", gif: "pip_56.gif", durationMs: 1000, oneShot: true },
+          { mood: "deadpan", gif: "pip_45.gif", durationMs: 2400 }
         ]);
-        speakLiving("连续快速戳了醺儿4下把她戳扁成小饼", "又气又好笑地抱怨一句", lineFor("poke_combo") || "哇别连戳啦！！把醺儿戳成扁扁小饼了！！💫", "normal", 4400);
+        speakLiving("连续快速戳了避难所小子4下把弹簧头戳晕了", "又好气又好笑地发出一份避难所免责抗议", lineFor("poke_combo") || "哇别连戳啦居民！！我的弹簧头都要转圈圈啦！！💫", "normal", 4400);
       }
       break;
     }
@@ -2003,16 +2003,16 @@ function handleEvent(ev: Record<string, any>) {
 
         // Brief fitting 1-shot transition when switching into a new scene (never spammy!)
         if (nextScene === "coding") {
-          playSequence([{ mood: "scene_coding", gif: "fan_02.gif", durationMs: 1430, oneShot: true }]);
+          playSequence([{ mood: "scene_coding", gif: "pip_02.gif", durationMs: 1430, oneShot: true }]);
           break;
         } else if (nextScene === "chat") {
-          playSequence([{ mood: "scene_chat", gif: "fan_31.gif", durationMs: 780, oneShot: true }]);
+          playSequence([{ mood: "scene_chat", gif: "pip_31.gif", durationMs: 780, oneShot: true }]);
           break;
         } else if (nextScene === "media" && !musicState?.playing) {
-          playSequence([{ mood: "scene_media", gif: "fan_03.gif", durationMs: 1370, oneShot: true }]);
+          playSequence([{ mood: "scene_media", gif: "pip_03.gif", durationMs: 1370, oneShot: true }]);
           break;
         } else if (nextScene === "game") {
-          playSequence([{ mood: "scene_game", gif: "fan_29.gif", durationMs: 960, oneShot: true }]);
+          playSequence([{ mood: "scene_game", gif: "pip_29.gif", durationMs: 960, oneShot: true }]);
           break;
         }
       }
@@ -2031,11 +2031,11 @@ function handleEvent(ev: Record<string, any>) {
         lastHeadphoneAlertAt = now;
         const tier = drunkTier();
         if (!seqTimer && !wiggleActive) {
-          playSequence([{ mood: tier === "drunk" || tier === "lifewater" ? "idle_drunk" : "idle_sober", gif: tier === "drunk" || tier === "lifewater" ? "fan_46.gif" : "fan_02.gif", durationMs: 1430, oneShot: tier === "sober" || tier === "tipsy" }]);
+          playSequence([{ mood: tier === "drunk" || tier === "lifewater" ? "idle_drunk" : "idle_sober", gif: tier === "drunk" || tier === "lifewater" ? "pip_46.gif" : "pip_02.gif", durationMs: 1430, oneShot: tier === "sober" || tier === "tipsy" }]);
         }
         const msg = tier === "drunk" || tier === "lifewater"
-          ? `🎧 连上「${device.slice(0, 20)}」啦…醉醺醺的放首微醺小曲一起摇好不好～`
-          : `🎧 连上「${device.slice(0, 22)}」啦，要不要放首歌陪你？`;
+          ? `🎧 连上「${device.slice(0, 20)}」啦…快打开钻石城电台一起听歌压压辐射！`
+          : `🎧 连上「${device.slice(0, 22)}」啦，要不要打开联邦电台放首歌？`;
         sendBubble(msg, "normal", 4400);
       }
       break;
@@ -2067,40 +2067,40 @@ function handleEvent(ev: Record<string, any>) {
       const hour = new Date().getHours();
       let greetLine: string;
       if (tier === "drunk" || tier === "lifewater") {
-        greetLine = lineFor("unlock_drunk") || "唔…！你回来啦？我没睡着、我真没喝多…嗝～";
+        greetLine = lineFor("unlock_drunk") || "唔哇！居民回来啦？我真没变尸鬼，只是有点发绿光而已！☢️";
       } else if (tier === "tipsy" && awaySec < 1800) {
-        greetLine = lineFor("unlock_tipsy") || "回来啦～醺儿正微醺着等你呢，要不要碰一杯？🍷";
+        greetLine = lineFor("unlock_tipsy") || "欢迎回来居民！我正带着一点健康微辐射等你呢👍";
       } else if (hour >= 0 && hour <= 4) {
-        greetLine = lineFor("unlock_night", { hour }) || `深夜 ${hour} 点欢迎回来～记得早点休息哦 🌙`;
+        greetLine = lineFor("unlock_night", { hour }) || `深夜 ${hour} 点欢迎归队！避难所宵禁提醒：记得早点睡哦 🌙`;
       } else if (awaySec >= 1800) {
-        greetLine = lineFor("unlock_long", { mins: awayMins }) || `好久不见，欢迎回来～🍷`;
+        greetLine = lineFor("unlock_long", { mins: awayMins }) || `久违啦居民，欢迎重返避难所！👍`;
       } else if (awaySec >= 480) {
-        greetLine = lineFor("unlock_rest", { mins: awayMins }) || `休息了 ${awayMins} 分钟回来啦～久坐计时已清零！🍷`;
+        greetLine = lineFor("unlock_rest", { mins: awayMins }) || `休息了 ${awayMins} 分钟归来！久坐计时已清零！👍`;
       } else {
-        greetLine = lineFor("unlock_short", { mins: awayMins }) || "解锁回来啦～梵醺儿一直乖乖守着呢 🍷";
+        greetLine = lineFor("unlock_short", { mins: awayMins }) || "终端解锁成功！Pip-Boy 一直为您站岗呢 👍";
       }
 
       const hasActiveAgent = [...agents.values()].some((a) => a.status === "working" || a.status === "blocked");
       if (!wiggleActive && !hasActiveAgent) {
         if (tier === "drunk" || tier === "lifewater") {
           playSequence([
-            { mood: "idle_drunk", gif: "fan_46.gif", durationMs: 1200 },
-            { mood: "idle_drunk", gif: "fan_40.gif", durationMs: 1700 }
+            { mood: "idle_drunk", gif: "pip_46.gif", durationMs: 1200 },
+            { mood: "idle_drunk", gif: "pip_40.gif", durationMs: 1700 }
           ]);
         } else if (tier === "tipsy") {
           playSequence([
-            { mood: "idle_tipsy", gif: "fan_02.gif", durationMs: 1430, oneShot: true },
-            { mood: "idle_tipsy", gif: "fan_35.gif", durationMs: 1700 }
+            { mood: "idle_tipsy", gif: "pip_02.gif", durationMs: 1430, oneShot: true },
+            { mood: "idle_tipsy", gif: "pip_35.gif", durationMs: 1700 }
           ]);
         } else if (awaySec >= 480) {
           playSequence([
-            { mood: "idle_sober", gif: "fan_02.gif", durationMs: 1430, oneShot: true },
-            { mood: "drinking", gif: "fan_03.gif", durationMs: 1600, oneShot: true }
+            { mood: "idle_sober", gif: "pip_02.gif", durationMs: 1430, oneShot: true },
+            { mood: "drinking", gif: "pip_03.gif", durationMs: 1600, oneShot: true }
           ]);
         } else {
           playSequence([
-            { mood: "idle_sober", gif: "fan_02.gif", durationMs: 1430, oneShot: true },
-            { mood: "idle_sober", gif: "fan_38.gif", durationMs: 1700 }
+            { mood: "idle_sober", gif: "pip_02.gif", durationMs: 1430, oneShot: true },
+            { mood: "idle_sober", gif: "pip_38.gif", durationMs: 1700 }
           ]);
         }
       }
@@ -2137,16 +2137,16 @@ function handleEvent(ev: Record<string, any>) {
           const tier = drunkTier();
           if (tier === "drunk" || tier === "lifewater") {
             playSequence([
-              { mood: "idle_drunk", gif: "fan_46.gif", durationMs: 1100 },
-              { mood: "idle_drunk", gif: "fan_40.gif", durationMs: 1700 }
+              { mood: "idle_drunk", gif: "pip_46.gif", durationMs: 1100 },
+              { mood: "idle_drunk", gif: "pip_40.gif", durationMs: 1700 }
             ]);
-            speakLiving("喝醉打盹时被达令动鼠标惊醒", `醉酒度 ${Math.round(bac)}%，迷糊睁眼嘴硬说自己没睡着、绝对能走直线`, lineFor("unlock_drunk"), "normal", 4600);
+            speakLiving("高辐射打盹时被居民动鼠标惊醒", `辐射值 ${Math.round(bac)}%，迷糊睁眼嘴硬说自己在测试护目镜模式`, lineFor("unlock_drunk"), "normal", 4600);
           } else {
             playSequence([
-              { mood: "idle_sober", gif: "fan_02.gif", durationMs: 1430, oneShot: true },
-              { mood: tier === "tipsy" ? "idle_tipsy" : "idle_sober", gif: tier === "tipsy" ? "fan_35.gif" : "fan_34.gif", durationMs: 1800 }
+              { mood: "idle_sober", gif: "pip_02.gif", durationMs: 1430, oneShot: true },
+              { mood: tier === "tipsy" ? "idle_tipsy" : "idle_sober", gif: tier === "tipsy" ? "pip_35.gif" : "pip_34.gif", durationMs: 1800 }
             ]);
-            speakLiving("达令离开一会儿终于回到屏幕前", `达令离开了约 ${Math.max(1, Math.round(prevIdle / 60))} 分钟刚刚回来，甜腻撒娇又带点微吃醋`, lineFor("welcome_back"), "success", 4600);
+            speakLiving("居民离开一会儿终于回到终端前", `居民离开了约 ${Math.max(1, Math.round(prevIdle / 60))} 分钟刚刚回来，避难所小子热情竖大拇指迎候`, lineFor("welcome_back"), "success", 4600);
           }
           break;
         }
@@ -2192,7 +2192,7 @@ function handleEvent(ev: Record<string, any>) {
       ) {
         lastAutonomousSipAt = now;
         addBac(4);
-        playSequence([{ mood: "drinking", gif: "fan_07.gif", durationMs: 1250, oneShot: true }]);
+        playSequence([{ mood: "drinking", gif: "pip_07.gif", durationMs: 1250, oneShot: true }]);
         break;
       }
       break;
@@ -2207,36 +2207,36 @@ function handleEvent(ev: Record<string, any>) {
       const tier = drunkTier();
       if (tier === "lifewater") {
         playSequence([
-          { mood: "ethanol", gif: "fan_01.gif", durationMs: 1400 },
-          { mood: "idle_drunk", gif: "fan_37.gif", durationMs: 1600 }
+          { mood: "ethanol", gif: "pip_01.gif", durationMs: 1400 },
+          { mood: "idle_drunk", gif: "pip_37.gif", durationMs: 1600 }
         ]);
-        speakLiving("99.5%生命之水上头时被摸头", "亢奋又迷糊地蹭蹭手", lineFor("headpat_drunk") || "嘿嘿…摸得头顶冒泡泡啦…99.5% 好上头…✨", "ethanol", 3800);
+        speakLiving("99.5%核子量子超辐射时被摸头", "兴奋播报居民耐力满点，顺便夸自己发着蓝光很酷", lineFor("headpat_drunk") || "嘿嘿…发着蓝光还敢摸头，居民耐力拉满啦！☢️✨", "ethanol", 3800);
       } else if (tier === "drunk") {
         playSequence([
-          { mood: "idle_drunk", gif: "fan_37.gif", durationMs: 1400 },
-          { mood: "idle_drunk", gif: "fan_46.gif", durationMs: 1400 }
+          { mood: "idle_drunk", gif: "pip_37.gif", durationMs: 1400 },
+          { mood: "idle_drunk", gif: "pip_46.gif", durationMs: 1400 }
         ]);
-        speakLiving("喝醉时被轻轻摸头", "软绵绵晕乎乎地撒娇犯困", lineFor("headpat_drunk") || "唔嗯…摸得好舒服…醺儿都要直接睡着咯…", "normal", 3800);
+        speakLiving("高辐射状态时被轻轻摸头", "感动称自己快变友善尸鬼了，顺便讨一针消辐宁", lineFor("headpat_drunk") || "唔嗯…全身绿油油还被温柔顺毛，记得赏我一针消辐宁呀…☢️", "normal", 3800);
       } else if (tier === "tipsy") {
         playSequence([
-          { mood: "petted", gif: "fan_49.gif", durationMs: 1100, oneShot: true },
-          { mood: "idle_tipsy", gif: "fan_35.gif", durationMs: 1500 }
+          { mood: "petted", gif: "pip_49.gif", durationMs: 1100, oneShot: true },
+          { mood: "idle_tipsy", gif: "pip_35.gif", durationMs: 1500 }
         ]);
-        speakLiving("微醺状态被摸头", "脸红微醺爱撒娇，小声咕哝", lineFor("headpat_tipsy") || "微醺的时候被顺毛…犯规啦你～💗", "normal", 3800);
+        speakLiving("轻度辐射状态被摸头", "开心回应辐射焦虑减半", lineFor("headpat_tipsy") || "嘿嘿好舒服～感觉辐射焦虑瞬间降了一半！👍", "normal", 3800);
       } else {
         playSequence([
-          { mood: "petted", gif: "fan_38.gif", durationMs: 1200 },
-          { mood: "petted", gif: "fan_48.gif", durationMs: 1500 }
+          { mood: "petted", gif: "pip_38.gif", durationMs: 1200 },
+          { mood: "petted", gif: "pip_48.gif", durationMs: 1500 }
         ]);
-        speakLiving("清醒时山羊角和头发被达令轻轻顺毛", "表面装作恶魔傲娇实则超级受用，甜腻撒娇说只准达令这么摸", lineFor("headpat"), "normal", 3800);
+        speakLiving("安全状态被居民轻轻摸头", "避难所小子超开心，连狗肉都摇起尾巴，宣布幸运加一", lineFor("headpat"), "normal", 3800);
       }
       break;
     }
 
     case "dance_tv": {
-      recordSeenGif("fan_59.gif");
+      recordSeenGif("pip_59.gif");
       broadcast({ type: "dance_tv", durationMs: 14000 });
-      sendBubble("📺 醺儿小电视时间到～跳一段给你看！", "success", 4200);
+      sendBubble("📺 避难所舞厅时间到～看小子来段战前霹雳舞！", "success", 4200);
       checkAndAnnounceAchievements(2800);
       break;
     }
@@ -2252,19 +2252,19 @@ function handleEvent(ev: Record<string, any>) {
       if (ev.action === "snooze") {
         wiggleSnoozeUntil = Date.now() + 10 * 60 * 1000;
         playSequence([
-          { mood: "deadpan", gif: "fan_14.gif", durationMs: 620, oneShot: true },
-          { mood: "deadpan", gif: "fan_45.gif", durationMs: 2800 }
+          { mood: "deadpan", gif: "pip_14.gif", durationMs: 620, oneShot: true },
+          { mood: "deadpan", gif: "pip_45.gif", durationMs: 2800 }
         ]);
-        sendBubble("哼，再给你苟 10 分钟！等下继续沿着底边提醒你！", "normal", 4400);
+        sendBubble("好吧居民，延后 10 分钟！但监督官盯着您的耐力条呢！", "normal", 4400);
       } else {
         codingSeconds = 0;
         wiggleSnoozeUntil = 0;
         bac = Math.max(0, bac - 15);
         playSequence([
-          { mood: "drinking", gif: "fan_04.gif", durationMs: 2000, oneShot: true },
-          { mood: "success", gif: "fan_48.gif", durationMs: 1800 }
+          { mood: "drinking", gif: "pip_07.gif", durationMs: 1800, oneShot: true },
+          { mood: "success", gif: "pip_50.gif", durationMs: 1800 }
         ]);
-        sendBubble("干杯！喝水拉伸真棒，继续优雅 Vibe Coding～🍷", "success", 4800);
+        sendBubble("太棒了居民！喝水拉伸已完成，S.P.E.C.I.A.L. 活力满格！👍💧", "success", 4800);
       }
       break;
     }
@@ -2278,11 +2278,11 @@ function handleEvent(ev: Record<string, any>) {
     case "sensor_lid_closing": {
       if (!userSettings.physicalSensorsEnabled) break;
       const angle = Number(ev.angle || 65);
-      playSequence([{ mood: "peek", gif: "fan_42.gif", durationMs: 3200 }]);
+      playSequence([{ mood: "peek", gif: "pip_42.gif", durationMs: 3200 }]);
       speakLiving(
-        "达令正在把笔记本屏幕缓缓合低",
-        `当前屏幕开合角约 ${angle}°，醺儿缩着身子扒着屏边依依不舍地偷看`,
-        `屏幕都压到 ${angle}° 啦…达令该不会要合盖丢下醺儿吧？👀`,
+        "居民正在把笔记本屏幕缓缓合低",
+        `当前屏幕开合角约 ${angle}°，避难所小子扒着窗口边架起望远镜张望`,
+        `屏幕盖压到 ${angle}° 啦…居民这是准备封闭避难所大门了吗？👀`,
         "normal",
         4600
       );
@@ -2293,13 +2293,13 @@ function handleEvent(ev: Record<string, any>) {
       if (!userSettings.physicalSensorsEnabled) break;
       const angle = Number(ev.angle || 105);
       playSequence([
-        { mood: "petted", gif: "fan_49.gif", durationMs: 950, oneShot: true },
-        { mood: "idle_sober", gif: "fan_31.gif", durationMs: 1400, oneShot: true }
+        { mood: "petted", gif: "pip_49.gif", durationMs: 950, oneShot: true },
+        { mood: "idle_sober", gif: "pip_31.gif", durationMs: 1400, oneShot: true }
       ]);
       speakLiving(
-        "达令突然掀开了笔记本屏幕盖子",
-        `屏幕一下掀到了 ${angle}°，醺儿被吓一小跳后开心地挥手迎候`,
-        "哇呀！突然掀盖吓我一跳～回来陪醺儿啦达令♪ 🍷",
+        "居民突然掀开了笔记本屏幕盖子",
+        `屏幕一下掀到了 ${angle}°，避难所小子先吓一跳随后热情挥手欢迎`,
+        "避难所大门开启！欢迎回到联邦桌面，居民！👍",
         "success",
         4600
       );
@@ -2310,15 +2310,15 @@ function handleEvent(ev: Record<string, any>) {
       if (!userSettings.physicalSensorsEnabled) break;
       const tempText = ev.tempC ? `电池温度约 ${ev.tempC}°C` : `系统热状态 ${ev.thermalState || "serious"}`;
       playSequence([
-        { mood: "dizzy", gif: "fan_46.gif", durationMs: 2200 },
-        { mood: "idle_drunk", gif: "fan_37.gif", durationMs: 2200 }
+        { mood: "dizzy", gif: "pip_13.gif", durationMs: 2200 },
+        { mood: "idle_drunk", gif: "pip_37.gif", durationMs: 2200 }
       ]);
       speakLiving(
-        "达令的 Mac 机身明显发烫了",
-        `${tempText}，醺儿热得脸红冒汗，调侃这温度都能温热红酒了`,
+        "居民的 Mac 机身明显发烫了",
+        `${tempText}，避难所小子满头大汗调侃核聚变核心快过热了`,
         ev.tempC
-          ? `呜哇已经 ${ev.tempC}°C 啦！这台铁板烧都能给醺儿温热红酒了🥵`
-          : "呜哇电脑好烫！再烧下去万魔殿的冰块都要化光啦🥵",
+          ? `警报！核心温度已达 ${ev.tempC}°C！这台终端快堪比发光海高温啦🥵`
+          : "呜哇电脑好烫！核聚变核心冷却风扇快撑不住啦🥵",
         "ethanol",
         5400
       );
@@ -2327,11 +2327,11 @@ function handleEvent(ev: Record<string, any>) {
 
     case "sensor_cooled": {
       if (!userSettings.physicalSensorsEnabled) break;
-      playSequence([{ mood: "petted", gif: "fan_38.gif", durationMs: 2200 }]);
+      playSequence([{ mood: "petted", gif: "pip_38.gif", durationMs: 2200 }]);
       speakLiving(
         "刚才发烫的 Mac 终于降温凉快下来了",
-        "醺儿舒了口气，觉得凉爽下来很惬意",
-        "呼～电脑终于凉快下来啦，冰块加满继续干杯🧊",
+        "避难所小子舒了口气，播报冷却系统运行良好",
+        "呼～终端终于降温啦！避难所恒温系统恢复绿灯👍🧊",
         "success",
         4200
       );
@@ -2341,11 +2341,11 @@ function handleEvent(ev: Record<string, any>) {
     case "sensor_dim_ambient": {
       if (!userSettings.physicalSensorsEnabled) break;
       const pct = Number(ev.brightnessPct ?? 15);
-      playSequence([{ mood: "idle_tipsy", gif: "fan_35.gif", durationMs: 2400 }]);
+      playSequence([{ mood: "idle_tipsy", gif: "pip_35.gif", durationMs: 2400 }]);
       speakLiving(
-        "达令把屏幕调得很暗，周围进入暗夜模式",
-        `当前屏幕亮度仅 ${pct}%，万魔殿霓虹微光亮起，氛围慵懒微醺`,
-        "光线暗下来啦…万魔殿的暗夜微醺氛围刚刚好哦，达令♪ 🌙",
+        "居民把屏幕调得很暗，周围进入暗夜模式",
+        `当前屏幕亮度仅 ${pct}%，Pip-Boy 夜视模式开启`,
+        "环境光线变暗啦…Pip-Boy 夜视模式已就绪，注意保护眼睛哦居民🌙",
         "normal",
         4800
       );
@@ -2355,13 +2355,13 @@ function handleEvent(ev: Record<string, any>) {
     case "sensor_bright_flash": {
       if (!userSettings.physicalSensorsEnabled) break;
       playSequence([
-        { mood: "error", gif: "fan_47.gif", durationMs: 1200 },
-        { mood: "deadpan", gif: "fan_44.gif", durationMs: 2000 }
+        { mood: "error", gif: "pip_21.gif", durationMs: 1200 },
+        { mood: "deadpan", gif: "pip_18.gif", durationMs: 2000 }
       ]);
       speakLiving(
-        "达令突然把屏幕亮度拉满，强光晃眼",
-        "酒之恶魔怕强光，眯眼吐槽自己快被晒化了",
-        "哇好刺眼！！酒之恶魔要被强光晒化啦，达令轻点调亮度☀️",
+        "居民突然把屏幕亮度拉满，强光晃眼",
+        "避难所小子连忙戴上黑超墨镜吐槽像刚走出避难所见太阳",
+        "哇好刺眼！！刚出 111 号避难所见到太阳都没这么亮，快递副墨镜☀️🕶️",
         "normal",
         4600
       );
@@ -2373,13 +2373,13 @@ function handleEvent(ev: Record<string, any>) {
       recordPat();
       checkAndAnnounceAchievements(2200);
       playSequence([
-        { mood: "petted", gif: "fan_49.gif", durationMs: 1200 },
-        { mood: "petted", gif: "fan_48.gif", durationMs: 1800 }
+        { mood: "petted", gif: "pip_49.gif", durationMs: 1200 },
+        { mood: "petted", gif: "pip_48.gif", durationMs: 1800 }
       ]);
       speakLiving(
-        "达令用触控板 Force Touch 用力深按把醺儿按扁了",
-        "像被按成扁扁软绵小饼一样又羞又气地撒娇抗议",
-        "啪唧！！别再用力深按啦，要把醺儿按成扁扁酒饼了！！💫",
+        "居民用触控板 Force Touch 用力深按把避难所小子按扁了",
+        "搞笑播报检测到高强度物理压力测试",
+        "啪唧！！别再用力深按啦，避难所小子可不是防核压扁测试样本！！💫",
         "normal",
         4200
       );
@@ -2390,9 +2390,9 @@ function handleEvent(ev: Record<string, any>) {
       const nextEnabled = ev.enabled !== undefined ? Boolean(ev.enabled) : !musicEnabled;
       saveUserSettings({ musicEnabled: nextEnabled });
       if (!musicEnabled) {
-        sendBubble("🎵 已暂停音乐联动，专注安静监工～", "normal", 3200);
+        sendBubble("📻 已暂停电台联动，静默站岗模式～", "normal", 3200);
       } else {
-        sendBubble("🎵 音乐联动已开启！放首歌让醺儿摇起来～", "success", 3600);
+        sendBubble("📻 钻石城电台联动已开启！放首歌让小子摇起来！", "success", 3600);
         void syncMusic();
       }
       refreshMood(true);
@@ -2459,7 +2459,7 @@ function handleEvent(ev: Record<string, any>) {
   }
 }
 
-// Poll Herdr socket every 2s for live multi-agent discovery ("酒桌开趴分身术")
+// Poll Herdr socket every 2s for live multi-agent discovery ("避难所吧台开趴分身术")
 async function syncHerdr() {
   const snap = await pollHerdrAgents();
   herdrConnected = snap.connected;
@@ -2496,12 +2496,12 @@ async function syncHerdr() {
         playSequence(
           hTier === "drunk" || hTier === "lifewater"
             ? [
-                { mood: "drinking", gif: "fan_03.gif", durationMs: 1370, oneShot: true },
-                { mood: "idle_drunk", gif: "fan_15.gif", durationMs: 2400 }
+                { mood: "drinking", gif: "pip_03.gif", durationMs: 1370, oneShot: true },
+                { mood: "idle_drunk", gif: "pip_15.gif", durationMs: 2400 }
               ]
             : [
-                { mood: "success", gif: "fan_29.gif", durationMs: 960, oneShot: true },
-                { mood: "success", gif: "fan_50.gif", durationMs: 2600 }
+                { mood: "success", gif: "pip_29.gif", durationMs: 960, oneShot: true },
+                { mood: "success", gif: "pip_50.gif", durationMs: 2600 }
               ]
         );
         sendBubble(
@@ -2593,18 +2593,18 @@ setInterval(() => {
       const tTier = drunkTier();
       if (tTier === "drunk" || tTier === "lifewater") {
         playSequence([
-          { mood: "idle_drunk", gif: "fan_40.gif", durationMs: 1100 },
-          { mood: "drinking", gif: "fan_03.gif", durationMs: 1400, oneShot: true }
+          { mood: "idle_drunk", gif: "pip_40.gif", durationMs: 1100 },
+          { mood: "drinking", gif: "pip_03.gif", durationMs: 1400, oneShot: true }
         ]);
         broadcast({ type: "timer_done", label: doneLabel });
-        sendBubble(lineFor("timer_done_drunk", { label: doneLabel }) || `诶诶达令！差点喝迷糊睡过头！「${doneLabel}」时间到啦！嗝～ ⏰`, "success", 7000);
+        sendBubble(lineFor("timer_done_drunk", { label: doneLabel }) || `滴——！差点被辐射晃迷糊了！「${doneLabel}」时间到啦居民！⏰`, "success", 7000);
       } else {
         playSequence([
-          { mood: "drinking", gif: "fan_03.gif", durationMs: 1370, oneShot: true },
-          { mood: "success", gif: "fan_48.gif", durationMs: 2400 }
+          { mood: "drinking", gif: "pip_03.gif", durationMs: 1370, oneShot: true },
+          { mood: "success", gif: "pip_50.gif", durationMs: 2400 }
         ]);
         broadcast({ type: "timer_done", label: doneLabel });
-        sendBubble(`⏰ 达令，「${doneLabel}」时间到啦♪ 干杯～ 🍷`, "success", 7000);
+        sendBubble(`⏰ 居民，「${doneLabel}」倒计时到点啦！大拇指提醒👍`, "success", 7000);
       }
       broadcastSnapshot();
     } else {
@@ -2662,7 +2662,7 @@ setInterval(() => {
   if (!userSettings.llmEnabled || isScreenLocked) return;
   void maybeReflectWarmSession(getLlmConfig()).then((note) => {
     if (note && !isUserAfk && !wiggleActive) {
-      broadcast({ type: "bubble", text: `📓 醺儿偷偷记了一笔：${note.text}`, tone: "normal", durationMs: 5200 });
+      broadcast({ type: "bubble", text: `📓 避难所小子在日志记了一笔：${note.text}`, tone: "normal", durationMs: 5200 });
     }
   });
 }, 15000);
@@ -2769,13 +2769,13 @@ async function syncSystemHealth() {
     if (!next.onAC && next.batteryPct <= 15 && !lowBatteryAlerted) {
       lowBatteryAlerted = true;
       if (!seqTimer && !wiggleActive) {
-        playSequence([{ mood: "sleepy", gif: "fan_40.gif", durationMs: 2200 }]);
+        playSequence([{ mood: "sleepy", gif: "pip_40.gif", durationMs: 2200 }]);
       }
       sendBubble(`🔋 电量只剩 ${next.batteryPct}% 啦，快插上电源吧，别半路黑屏咯～`, "error", 6200);
     } else if (next.onAC && !prev.onAC && (lowBatteryAlerted || (prev.batteryPct ?? 100) <= 25)) {
       lowBatteryAlerted = false;
       if (!seqTimer && !wiggleActive) {
-        playSequence([{ mood: "success", gif: "fan_48.gif", durationMs: 2000 }]);
+        playSequence([{ mood: "success", gif: "pip_48.gif", durationMs: 2000 }]);
       }
       sendBubble("⚡ 插上电源啦！满血回电，继续愉快整活～", "success", 4200);
     } else if (next.onAC && next.batteryPct >= 30) {
@@ -2787,13 +2787,13 @@ async function syncSystemHealth() {
   if (!next.online && !wasOffline) {
     wasOffline = true;
     if (!seqTimer && !wiggleActive) {
-      playSequence([{ mood: "error", gif: "fan_47.gif", durationMs: 2000 }]);
+      playSequence([{ mood: "error", gif: "pip_47.gif", durationMs: 2000 }]);
     }
     sendBubble("📡 欸，断网啦！要是 Agent 一直转圈不是模型卡了，是网掉了～", "error", 6200);
   } else if (next.online && wasOffline) {
     wasOffline = false;
     if (!seqTimer && !wiggleActive) {
-      playSequence([{ mood: "idle_sober", gif: "fan_38.gif", durationMs: 1800 }]);
+      playSequence([{ mood: "idle_sober", gif: "pip_38.gif", durationMs: 1800 }]);
     }
     sendBubble("🌐 网络恢复啦！又满格复活咯～", "success", 4200);
   }
@@ -2941,12 +2941,12 @@ function finalizeMagpieSessionDone(s: PendingMagpieSession) {
     lastMagpieBubbleAt = now;
     const totalSec = Math.max(1, Math.round(s.totalDurationMs / 1000));
     playSequence([
-      { mood: "success", gif: "fan_29.gif", durationMs: 960, oneShot: true },
-      { mood: "success", gif: "fan_48.gif", durationMs: 1800 }
+      { mood: "success", gif: "pip_29.gif", durationMs: 960, oneShot: true },
+      { mood: "success", gif: "pip_48.gif", durationMs: 1800 }
     ]);
     speakLiving(
       "后台AI助手终于把任务全部跑完了",
-      `${labelName} 刚把一整轮任务跑完（共 ${s.calls} 步，累计耗时 ${totalSec} 秒），自然提醒朋友点一下醺儿切回去看看`,
+      `${labelName} 刚把一整轮任务跑完（共 ${s.calls} 步，累计耗时 ${totalSec} 秒），自然提醒朋友点一下避难所小子切回去看看`,
       `🍷 ${labelName} 终于跑完啦！点我一下切回去验收～`,
       "success",
       5200
@@ -3084,7 +3084,7 @@ async function syncMagpieUsage() {
     if (seenMagpieReqKeys.has(r.key)) continue;
     seenMagpieReqKeys.add(r.key);
 
-    // CRITICAL: Skip 醺儿's own internal LLM brain calls so she NEVER self-loops!
+    // CRITICAL: Skip 避难所小子's own internal LLM brain calls so she NEVER self-loops!
     if (isRecentInternalLlmCall(r.servedModel || r.model, r.timeMs, r.outputTokens, r.agent)) {
       continue;
     }
@@ -3141,8 +3141,8 @@ async function syncMagpieUsage() {
         lastMagpieBubbleAt = now;
         const errShort = (r.errorType || r.errorMessage || "请求失败").slice(0, 28);
         playSequence([
-          { mood: "error", gif: "fan_47.gif", durationMs: 1800 },
-          { mood: "error", gif: "fan_46.gif", durationMs: 1600 }
+          { mood: "error", gif: "pip_47.gif", durationMs: 1800 },
+          { mood: "error", gif: "pip_46.gif", durationMs: 1600 }
         ]);
         speakLiving(
           "AI助手请求出错了",
@@ -3170,7 +3170,7 @@ async function syncMagpieUsage() {
 
       if (r.swapped && canSpeak && !isInDeepFlow()) {
         lastMagpieBubbleAt = now;
-        playSequence([{ mood: "idle_sober", gif: "fan_40.gif", durationMs: 1400 }]);
+        playSequence([{ mood: "idle_sober", gif: "pip_40.gif", durationMs: 1400 }]);
         speakLiving(
           "Magpie自动切换了模型",
           `${r.agent} 被无缝切换到了 ${r.servedModel || r.model}`,
@@ -3223,17 +3223,17 @@ function notifyT3CodeTransition(kind: "done" | "blocked" | "error", label: strin
   }
 
   if (kind === "blocked") {
-    playSequence([{ mood: "waiting_approval", gif: "fan_17.gif", durationMs: 660, oneShot: true }]);
-    sendBubble(`⏳ ${jumpLabel}！点醺儿立刻切回 T3 Code～`, "normal", 6500);
+    playSequence([{ mood: "waiting_approval", gif: "pip_17.gif", durationMs: 660, oneShot: true }]);
+    sendBubble(`⏳ ${jumpLabel}！点避难所小子立刻切回 T3 Code～`, "normal", 6500);
   } else if (kind === "error") {
     playSequence([
-      { mood: "error", gif: "fan_47.gif", durationMs: 1800 },
-      { mood: "error", gif: "fan_46.gif", durationMs: 1600 }
+      { mood: "error", gif: "pip_47.gif", durationMs: 1800 },
+      { mood: "error", gif: "pip_46.gif", durationMs: 1600 }
     ]);
     speakLiving(
       "T3 Code 后台任务报错了",
-      `${label} 出错了：${detail || "执行失败"}，提醒朋友点醺儿切回 T3 Code 看看`,
-      `⚠️ ${jumpLabel}！点醺儿切回 T3 Code 瞅瞅～`,
+      `${label} 出错了：${detail || "执行失败"}，提醒朋友点避难所小子切回 T3 Code 看看`,
+      `⚠️ ${jumpLabel}！点避难所小子切回 T3 Code 瞅瞅～`,
       "error",
       5800
     );
@@ -3242,17 +3242,17 @@ function notifyT3CodeTransition(kind: "done" | "blocked" | "error", label: strin
     playSequence(
       tTier === "drunk" || tTier === "lifewater"
         ? [
-            { mood: "drinking", gif: "fan_03.gif", durationMs: 1370, oneShot: true },
-            { mood: "idle_drunk", gif: "fan_15.gif", durationMs: 2400 }
+            { mood: "drinking", gif: "pip_03.gif", durationMs: 1370, oneShot: true },
+            { mood: "idle_drunk", gif: "pip_15.gif", durationMs: 2400 }
           ]
         : [
-            { mood: "success", gif: "fan_29.gif", durationMs: 960, oneShot: true },
-            { mood: "success", gif: "fan_50.gif", durationMs: 2600 }
+            { mood: "success", gif: "pip_29.gif", durationMs: 960, oneShot: true },
+            { mood: "success", gif: "pip_50.gif", durationMs: 2600 }
           ]
     );
     speakLiving(
       "T3 Code 后台任务完工了",
-      `${label} 刚跑完（${detail || "任务完成"}），自然提醒朋友点一下醺儿就能切回 T3 Code`,
+      `${label} 刚跑完（${detail || "任务完成"}），自然提醒朋友点一下避难所小子就能切回 T3 Code`,
       `🍷 ${jumpLabel}啦！点我一下直接切回 T3 Code～`,
       "success",
       6000
@@ -3401,26 +3401,26 @@ const server = Bun.serve({
     settings: userSettings,
         defaults: DEFAULT_SETTINGS,
         wiggleChoices: [
-          { gif: "fan_57.gif", name: "贴边平滑小幅蠕动（推荐）" },
-          { gif: "fan_58.gif", name: "贴边宽幅巡游蠕动" },
-          { gif: "fan_51.gif", name: "贴边探头抖动" },
-          { gif: "fan_00.gif", name: "冒头滑行再钻回" }
+          { gif: "pip_57.gif", name: "携黑猫沿边巡逻（推荐）" },
+          { gif: "pip_58.gif", name: "活力跳绳防久坐巡游" },
+          { gif: "pip_51.gif", name: "蒙面游侠快步巡逻" },
+          { gif: "pip_00.gif", name: "狙击手潜行匍匐" }
         ],
         musicIdleChoices: [
-          { gif: "fan_26.gif", name: "闭眼开心点头（推荐）" },
-          { gif: "fan_38.gif", name: "闭眼弯笑享受（推荐）" },
-          { gif: "fan_35.gif", name: "半眯眼微醺陶醉" },
-          { gif: "fan_33.gif", name: "清醒微笑轻晃" },
-          { gif: "fan_39.gif", name: "闭眼轻叹（慢歌）" },
-          { gif: "fan_46.gif", name: "迷糊微脸红（抒情）" }
+          { gif: "pip_26.gif", name: "潇洒律动摇摆（推荐）" },
+          { gif: "pip_18.gif", name: "墨镜双指帅气摇（推荐）" },
+          { gif: "pip_19.gif", name: "神秘人风衣爵士" },
+          { gif: "pip_33.gif", name: "招牌大拇指轻晃" },
+          { gif: "pip_39.gif", name: "星空睡衣舒缓慢歌" },
+          { gif: "pip_17.gif", name: "开心拍手打节拍" }
         ],
         musicHypeChoices: [
-          { gif: "fan_26.gif", name: "闭眼开心点头（必选·衔接锚点）" },
-          { gif: "fan_28.gif", name: "张嘴兴奋跟唱（推荐）" },
-          { gif: "fan_50.gif", name: "双拳左右打 Call（推荐）" },
-          { gif: "fan_48.gif", name: "笑眼元气大笑（推荐）" },
-          { gif: "fan_34.gif", name: "明亮睁眼元气" },
-          { gif: "fan_01.gif", name: "张臂狂笑炸场（重燃）" }
+          { gif: "pip_26.gif", name: "潇洒律动摇摆（必选·衔接锚点）" },
+          { gif: "pip_08.gif", name: "派对小子灯罩狂欢（推荐）" },
+          { gif: "pip_28.gif", name: "双枪鸣枪高燃打 Call（推荐）" },
+          { gif: "pip_50.gif", name: "高举全绿对勾庆祝（推荐）" },
+          { gif: "pip_29.gif", name: "双臂高举元气欢呼" },
+          { gif: "pip_01.gif", name: "尸鬼化辐射核爆炸场（重燃）" }
         ]
       });
     }
@@ -3480,7 +3480,7 @@ const server = Bun.serve({
         const force = body?.force !== false;
         const result = await reflectIntoNotebook(getLlmConfig(), { force });
         if (result.note) {
-          broadcast({ type: "bubble", text: `📓 醺儿在小酒本记了一笔：${result.note.text}`, tone: "success", durationMs: 5600 });
+          broadcast({ type: "bubble", text: `📓 避难所小子在日志记了一笔：${result.note.text}`, tone: "success", durationMs: 5600 });
         }
         return Response.json({
           ...result,
@@ -3500,7 +3500,7 @@ const server = Bun.serve({
           forceDecay: Boolean(body?.forceDecay)
         });
         if (result.ok && result.summary && !wiggleActive) {
-          broadcast({ type: "bubble", text: `🧹 小酒本整理好了达令：${result.summary}`, tone: "success", durationMs: 5200 });
+          broadcast({ type: "bubble", text: `🧹 避难所日志整理好啦居民：${result.summary}`, tone: "success", durationMs: 5200 });
         }
         return Response.json({
           ...result,
@@ -3530,11 +3530,11 @@ const server = Bun.serve({
 
     if (url.pathname === "/llm/test" && req.method === "POST") {
       const body = await req.json().catch(() => ({}));
-      const promptHint = String(body?.hint || "像熟络的酒友一样随口打个招呼，可以结合当前时间或小酒本里的记忆");
+      const promptHint = String(body?.hint || "像50年代复古乐观的避难所小子一样随口播报一句打招呼，可结合当前时间或避难所日志记忆");
       const line = await generateLivingLine(
         getLlmConfig(),
         {
-          eventType: "朋友想听醺儿随口说一句",
+          eventType: "居民想听避难所小子随口播报一句",
           eventDetail: promptHint,
           bac,
           mood: currentMood,
@@ -3576,7 +3576,7 @@ const server = Bun.serve({
           : seconds >= 60
             ? `${Math.round(seconds / 60)} 分钟`
             : `${seconds} 秒`;
-        sendBubble(`⏱ 已开始「${label}」倒计时（${humanDur}），到点梵醺儿叫你～`, "normal", 3800);
+        sendBubble(`⏱ 已开始「${label}」倒计时（${humanDur}），到点 Pip-Boy 叫你👍`, "normal", 3800);
         broadcastSnapshot();
         return Response.json({ ok: true, timer: buildTimerSnapshot() });
       } catch (err) {
@@ -3593,8 +3593,8 @@ const server = Bun.serve({
       const line = await generateLivingLine(
         getLlmConfig(),
         {
-          eventType: "准备收工，给今天写一句简短的酒馆收工点评",
-          eventDetail: `今日活跃${rec.activeMinutes}分钟，Token ${rec.totalTokens}，花费$${rec.todayCostUsd}，提交${rec.commits}次，报错${rec.errors}次，喝酒${rec.drinks}杯，最常听《${rec.topSong?.title || "无"}》，称号：${rec.rank}`,
+          eventType: "准备收工，给今天写一句简短的避难所值班结算点评",
+          eventDetail: `今日活跃${rec.activeMinutes}分钟，Token ${rec.totalTokens}，花费$${rec.todayCostUsd}，提交${rec.commits}次，报错${rec.errors}次，核子可乐${rec.drinks}瓶，最常听《${rec.topSong?.title || "无"}》，称号：${rec.rank}`,
           bac,
           mood: currentMood,
           focusedApp: focusedAppName,
@@ -3623,7 +3623,7 @@ const server = Bun.serve({
               if (!noteText) return { name, ok: false, summary: "记忆内容为空" };
               addMemoryNote("user", noteText);
               queueLlmMemoryDelta(noteText);
-              return { name, ok: true, summary: `已记进小酒本：${noteText}` };
+              return { name, ok: true, summary: `已记进避难所日志：${noteText}` };
             }
             case "set_timer": {
               const action = String(args?.action || "start");
@@ -3659,32 +3659,32 @@ const server = Bun.serve({
               const action = String(args?.action || "drink");
               if (action === "drink") {
                 handleEvent({ type: "drink", source: "chat_tool", silent: true });
-                return { name, ok: true, summary: `倒了一杯招牌红酒，当前醉酒度 ${Math.round(bac)}%` };
+                return { name, ok: true, summary: `开了一瓶经典核子可乐，当前辐射值 ${Math.round(bac)}%` };
               }
               if (action === "cola_mix" || action === "iced_tea" || action === "hell_martini") {
                 const res = orderCocktail(action, { silent: true, source: "chat_tool" });
-                return { name, ok: res.ok, summary: res.ok ? `调了一杯${res.cocktail.name}，当前醉酒度 ${Math.round(bac)}%` : "调酒失败" };
+                return { name, ok: res.ok, summary: res.ok ? `补给了${res.cocktail.name}，当前辐射值 ${Math.round(bac)}%` : "补给失败" };
               }
               if (action === "life_water") {
                 handleEvent({ type: "ethanol_shot", source: "chat_tool", silent: true });
-                return { name, ok: true, summary: "灌了一瓶 99.5% 生命之水" };
+                return { name, ok: true, summary: "灌了一瓶 99.5% 核子可乐·量子" };
               }
               if (action === "sober") {
                 handleEvent({ type: "sober_up", source: "chat_tool", silent: true });
-                return { name, ok: true, summary: "喝了冰水醒酒，醉酒度清零" };
+                return { name, ok: true, summary: "注射了消辐宁，辐射值清零" };
               }
               if (action === "dance_tv") {
-                recordSeenGif("fan_59.gif");
+                recordSeenGif("pip_59.gif");
                 broadcast({ type: "dance_tv", durationMs: 14000 });
-                return { name, ok: true, summary: "打开小电视开始跳舞" };
+                return { name, ok: true, summary: "打开避难所舞厅小电视开始跳霹雳舞" };
               }
               if (action === "open_roulette") {
                 broadcast({ type: "open_window", window: "roulette" });
-                return { name, ok: true, summary: "已打开万魔殿轮盘拼酒小酒局" };
+                return { name, ok: true, summary: "已打开避难所核子轮盘对赌局" };
               }
               if (action === "open_gallery") {
                 broadcast({ type: "open_window", window: "gallery" });
-                return { name, ok: true, summary: "已打开 63 张醺儿表情图鉴与酒馆成就" };
+                return { name, ok: true, summary: "已打开 63 张避难所小子彩色图鉴与成就" };
               }
               return { name, ok: false, summary: "未知动作" };
             }
@@ -3716,7 +3716,7 @@ const server = Bun.serve({
         const result = await chatWithTools(
           getLlmConfig(),
           {
-            eventType: "达令主动找醺儿说话",
+            eventType: "居民主动找避难所小子说话",
             eventDetail: text,
             bac,
             mood: currentMood,
@@ -3802,12 +3802,12 @@ const server = Bun.serve({
         const item = GALLERY_BY_FILE.get(file);
         if (!item) return Response.json({ ok: false, error: "未找到该图鉴资源" }, { status: 404 });
         recordSeenGif(file);
-        if (file === "fan_59.gif") {
+        if (file === "pip_59.gif") {
           broadcast({ type: "dance_tv", durationMs: 14000 });
           sendBubble(`📺 现场表演「${item.title}」～`, "success", 3800);
         } else if (item.isMeme) {
           showMemeCard(file, `🖼️ ${item.title}`, 6200);
-          playSequence([{ mood: "petted", gif: "fan_48.gif", durationMs: 2400 }]);
+          playSequence([{ mood: "petted", gif: "pip_48.gif", durationMs: 2400 }]);
           sendBubble(`✨ 端出限定梗图「${item.title}」！`, "normal", 4200);
           broadcastSnapshot();
         } else if (item.mainSafe) {
@@ -3841,9 +3841,9 @@ const server = Bun.serve({
 
     if (url.pathname === "/roulette/start" && req.method === "POST") {
       activeRoulette = createRouletteMatch();
-      recordSeenGifs(["fan_32.gif", "fan_55.gif"]);
-      playSequence([{ mood: "petted", gif: "fan_32.gif", durationMs: 2200 }]);
-      sendBubble("🎲 万魔殿轮盘拼酒开局啦！达令敢不敢接这第一杯？♪", "normal", 4500);
+      recordSeenGifs(["pip_32.gif", "pip_55.gif"]);
+      playSequence([{ mood: "petted", gif: "pip_32.gif", durationMs: 2200 }]);
+      sendBubble("🎲 避难所核子轮盘开局啦！居民敢不敢接这第一瓶？👍", "normal", 4500);
       broadcastSnapshot();
       return Response.json({
         ok: true,
@@ -3857,7 +3857,7 @@ const server = Bun.serve({
         const body = await req.json();
         const action = String(body?.action || "");
         if (!activeRoulette) {
-          return Response.json({ ok: false, error: "请先开一局轮盘拼酒" }, { status: 400 });
+          return Response.json({ ok: false, error: "请先开一局核子轮盘" }, { status: 400 });
         }
 
         const applyEffect = (effect: ReturnType<typeof stepPetRouletteTurn>) => {
@@ -3876,18 +3876,18 @@ const server = Bun.serve({
             recordRouletteResult(effect.matchEnded);
             if (effect.matchEnded === "user") {
               speakLiving(
-                "轮盘拼酒输给了达令，彻底被灌翻滚在吧台上",
-                "不甘心撒娇嘴硬，说下次一定要把达令喝回来",
-                activeRoulette?.petLine || "呜哇…输给达令了，下局一定要喝回来！💫",
+                "核子轮盘输给了居民，被辐射灌满举白旗",
+                "带着复古播音腔不服气地夸居民运气值满分，约定下局赢回瓶盖",
+                activeRoulette?.petLine || "呜哇…输给居民啦，下局一定把瓶盖赢回来！💫",
                 "success",
                 5600,
                 true
               );
             } else {
               speakLiving(
-                "轮盘拼酒赢了达令，把达令灌倒在万魔殿吧台",
-                "得意又病娇甜腻地笑，说今晚的灵魂要押在万魔殿陪自己",
-                activeRoulette?.petLine || "嘻嘻～赢啦！今晚达令就乖乖留在我身边吧♪ 🍷",
+                "核子轮盘赢了居民，把居民灌爆辐射值",
+                "得意竖大拇指笑纳瓶盖，用避难所科技式幽默祝贺居民下次好运",
+                activeRoulette?.petLine || "哈哈哈！赢得瓶盖大奖，下次继续来战吧居民！👍☢️",
                 "ethanol",
                 5600,
                 true
@@ -3939,19 +3939,19 @@ const server = Bun.serve({
         const winnerIndex = Math.floor(Math.random() * options.length);
         const winner = options[winnerIndex];
         recordRouletteDecision(winner);
-        recordSeenGifs(["fan_50.gif", "fan_55.gif"]);
+        recordSeenGifs(["pip_50.gif", "pip_55.gif"]);
         playSequence([
-          { mood: "drinking", gif: "fan_06.gif", durationMs: 1400, oneShot: true },
-          { mood: "success", gif: "fan_50.gif", durationMs: 2400 }
+          { mood: "drinking", gif: "pip_06.gif", durationMs: 1400, oneShot: true },
+          { mood: "success", gif: "pip_50.gif", durationMs: 2400 }
         ]);
-        const fallbackVerdict = `🍷 万魔殿轮盘拍板啦——就选「${winner}」！达令不许反悔哦♪`;
+        const fallbackVerdict = `🎰 S.P.E.C.I.A.L. 幸运转盘拍板啦——就选「${winner}」！大拇指认证👍`;
         let verdict = fallbackVerdict;
         if (userSettings.llmEnabled) {
           const line = await generateLivingLine(
             getLlmConfig(),
             {
-              eventType: "达令用万魔殿决断轮盘选出了结果",
-              eventDetail: `主题：${topic}；候选：${options.join(" / ")}；轮盘最终选定：「${winner}」。请替达令拍板并俏皮点评一句`,
+              eventType: "居民用 S.P.E.C.I.A.L. 命运转盘选出了结果",
+              eventDetail: `主题：${topic}；候选：${options.join(" / ")}；转盘最终选定：「${winner}」。请替居民复古播报拍板并俏皮点评一句`,
               bac,
               mood: currentMood,
               focusedApp: focusedAppName,
@@ -4018,11 +4018,11 @@ const server = Bun.serve({
     open(ws) {
       clients.add(ws);
       if (!seqTimer && !wiggleActive && currentMood.startsWith("idle_")) {
-        playSequence([{ mood: "idle_sober", gif: "fan_31.gif", durationMs: 780, oneShot: true }]);
+        playSequence([{ mood: "idle_sober", gif: "pip_31.gif", durationMs: 780, oneShot: true }]);
       } else {
         ws.send(JSON.stringify({ type: "snapshot", state: buildSnapshot() }));
       }
-      speakLiving("刚在屏幕边迎候达令上线", "像万魔殿的酒之恶魔见到最爱的达令一样甜俏打招呼，可结合当前时段或小酒本记忆", greetForTimeOfDay(), "normal", 5000);
+      speakLiving("刚在屏幕边向居民报到上线", "像50年代复古乐观的辐射4避难所小子一样热情挥手竖大拇指打招呼，可结合当前时段或避难所日志记忆", greetForTimeOfDay(), "normal", 5000);
     },
     close(ws) {
       clients.delete(ws);
@@ -4033,7 +4033,7 @@ const server = Bun.serve({
 
 loadBacState();
 refreshMood(true);
-console.log(`[fan-soule] daemon listening on http://127.0.0.1:${server.port} (restored BAC: ${bac}%)`);
+console.log(`[pipi-boy] daemon listening on http://127.0.0.1:${server.port} (restored RADS: ${bac}%)`);
 void syncHerdr();
 syncT3Code();
 void syncMusic();

@@ -36,7 +36,7 @@ describe("Source Syntax & Shell Scripts", () => {
 
   test("all bash scripts pass bash -n syntax validation", () => {
     const scripts = [
-      "bin/fan-soule",
+      "bin/pipi-boy",
       "macos/build.sh",
       "scripts/package-mac.sh",
       "integrations/install-integrations.sh"

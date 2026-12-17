@@ -421,7 +421,7 @@ final class SystemAudioMeter {
         resetDspState()
 
         let tapDesc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
-        tapDesc.name = "FanSouleMusicMeterTap"
+        tapDesc.name = "PipiBoyMusicMeterTap"
         tapDesc.isPrivate = true
         tapDesc.muteBehavior = .unmuted
 
@@ -433,13 +433,13 @@ final class SystemAudioMeter {
         }
         tapID = createdTap
 
-        let aggUID = "dev.wkk.fan-soule.audiometer.\(UUID().uuidString)"
+        let aggUID = "dev.pipi-boy.app.audiometer.\(UUID().uuidString)"
         let tapEntry: [String: Any] = [
             kAudioSubTapUIDKey: tapDesc.uuid.uuidString,
             kAudioSubTapDriftCompensationKey: true
         ]
         let aggDesc: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "FanSoule Audio Meter",
+            kAudioAggregateDeviceNameKey: "PipiBoy Audio Meter",
             kAudioAggregateDeviceUIDKey: aggUID,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceTapAutoStartKey: true,
@@ -856,7 +856,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var axPollTicks: Int = 0
     var lastKnownAXTrusted: Bool = AXIsProcessTrusted()
 
-    var daemonURL = URL(string: "http://127.0.0.1:19527")!
+    var daemonURL = URL(string: "http://127.0.0.1:19528")!
     var anchorMode: AnchorMode = .focused
     var windowEdge: WindowEdge = .auto
     var windowRightYRatio: CGFloat = 0.42
@@ -942,7 +942,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var stealthItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Single-instance guard: terminate any existing duplicate FanSoule instance
+        // Single-instance guard: terminate any existing duplicate PipiBoy instance
         if let bundleId = Bundle.main.bundleIdentifier {
             let myPid = ProcessInfo.processInfo.processIdentifier
             for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleId) {
@@ -952,7 +952,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
         }
 
-        if let portEnv = ProcessInfo.processInfo.environment["FAN_SOULE_PORT"],
+        if let portEnv = ProcessInfo.processInfo.environment["PIPI_BOY_PORT"] ?? ProcessInfo.processInfo.environment["FAN_SOULE_PORT"],
            let url = URL(string: "http://127.0.0.1:\(portEnv)") {
             daemonURL = url
         }
@@ -1044,16 +1044,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
     func ensureBundledDaemonIfNeeded() {
         guard let resURL = Bundle.main.resourceURL else { return }
-        let daemonBin = resURL.appendingPathComponent("fan-soule-daemon")
+        let daemonBin = resURL.appendingPathComponent("pipi-boy-daemon")
         guard FileManager.default.isExecutableFile(atPath: daemonBin.path) else { return }
         // If an external/dev daemon is already listening on the configured port, attach to it cleanly
         if isDaemonReachable(timeoutSec: 0.2) { return }
 
         let fm = FileManager.default
         let appSupport = fm.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/FanSoule", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/PipiBoy", isDirectory: true)
         let logDir = fm.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/FanSoule", isDirectory: true)
+            .appendingPathComponent("Library/Logs/PipiBoy", isDirectory: true)
         try? fm.createDirectory(at: appSupport, withIntermediateDirectories: true)
         try? fm.createDirectory(at: logDir, withIntermediateDirectories: true)
 
@@ -1065,11 +1065,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let proc = Process()
         proc.executableURL = daemonBin
         var env = ProcessInfo.processInfo.environment
-        env["FAN_SOULE_RESOURCES_DIR"] = resURL.path
-        env["FAN_SOULE_DATA_DIR"] = appSupport.path
-        env["FAN_SOULE_APP_PATH"] = Bundle.main.bundlePath
+        env["PIPI_BOY_RESOURCES_DIR"] = resURL.path
+        env["PIPI_BOY_DATA_DIR"] = appSupport.path
+        env["PIPI_BOY_APP_PATH"] = Bundle.main.bundlePath
         if let port = daemonURL.port {
-            env["FAN_SOULE_PORT"] = String(port)
+            env["PIPI_BOY_PORT"] = String(port)
         }
         proc.environment = env
         if let fh = try? FileHandle(forWritingTo: logFile) {
@@ -1312,7 +1312,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     func updateHideMenuTitle() {
-        toggleHideItem?.title = isHiddenPet ? "显示梵醺儿" : "隐藏梵醺儿"
+        toggleHideItem?.title = isHiddenPet ? "显示避难所小子" : "隐藏避难所小子"
         toggleHideItem?.image = sfSymbol(isHiddenPet ? "eye" : "eye.slash")
         if let item = toggleHideItem {
             applyNativeKeyEquivalent(to: item, spec: bossHotkeySpec)
@@ -1406,7 +1406,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                   let target = obj["target"] as? [String: Any] else {
                 DispatchQueue.main.async {
                     if !self.isHiddenPet && !self.isAutoHiddenForFullscreen {
-                        self.webView.evaluateJavaScript("window.__fanSnapToast && window.__fanSnapToast('🍷 暂时没有待切回的后台任务窗口哦达令～');", completionHandler: nil)
+                        self.webView.evaluateJavaScript("window.__fanSnapToast && window.__fanSnapToast('📻 暂时没有待切回的后台任务窗口哦居民👍');", completionHandler: nil)
                     }
                 }
                 return
@@ -1556,7 +1556,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             candidates.append(resDir.appendingPathComponent("assets/\(baseName)@2x.png"))
             candidates.append(resDir.appendingPathComponent("assets/\(baseName).\(ext)"))
         }
-        // Dev checkout fallback: build/FanSoule.app -> ../../assets
+        // Dev checkout fallback: build/PipiBoy.app -> ../../assets
         let devAssets = Bundle.main.bundleURL
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -1593,11 +1593,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             } else {
                 button.title = "🍷"
             }
-            button.toolTip = "梵醺儿 (Fan Soule)"
+            button.toolTip = "避难所小子 (Pipi-Boy)"
         }
 
         let menu = NSMenu()
-        let titleItem = NSMenuItem(title: "梵醺儿", action: nil, keyEquivalent: "")
+        let titleItem = NSMenuItem(title: "避难所小子 · Pipi-Boy", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         if let miniLogo = loadBundledImage(named: "logo", ext: "png", pointSize: NSSize(width: 16, height: 16)) {
             titleItem.image = miniLogo
@@ -1670,28 +1670,28 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
         menu.addItem(.separator())
 
-        // Bar & Interactions
-        let cocktailMenuItem = NSMenuItem(title: "特调酒单", action: nil, keyEquivalent: "")
-        cocktailMenuItem.image = sfSymbol("wineglass")
+        // Supply & Interactions
+        let cocktailMenuItem = NSMenuItem(title: "废土补给站", action: nil, keyEquivalent: "")
+        cocktailMenuItem.image = sfSymbol("cup.and.saucer")
         cocktailMenuItem.submenu = buildCocktailSubmenu()
         menu.addItem(cocktailMenuItem)
 
-        let drinkItem = NSMenuItem(title: "倒一杯", action: #selector(actionDrink), keyEquivalent: "")
+        let drinkItem = NSMenuItem(title: "开一瓶核子可乐", action: #selector(actionDrink), keyEquivalent: "")
         drinkItem.target = self
-        drinkItem.image = sfSymbol("wineglass.fill")
+        drinkItem.image = sfSymbol("cup.and.saucer.fill")
         menu.addItem(drinkItem)
 
-        let soberItem = NSMenuItem(title: "喝水醒酒", action: #selector(actionSober), keyEquivalent: "")
+        let soberItem = NSMenuItem(title: "注射消辐宁 (清零 RADS)", action: #selector(actionSober), keyEquivalent: "")
         soberItem.target = self
-        soberItem.image = sfSymbol("drop")
+        soberItem.image = sfSymbol("cross.vial")
         menu.addItem(soberItem)
 
-        let wiggleItem = NSMenuItem(title: "防久坐蠕动", action: #selector(actionWiggle), keyEquivalent: "")
+        let wiggleItem = NSMenuItem(title: "防久坐跳绳巡逻", action: #selector(actionWiggle), keyEquivalent: "")
         wiggleItem.target = self
         wiggleItem.image = sfSymbol("figure.walk")
         menu.addItem(wiggleItem)
 
-        let danceItem = NSMenuItem(title: "小电视跳舞", action: #selector(actionDanceTv), keyEquivalent: "")
+        let danceItem = NSMenuItem(title: "避难所霹雳舞厅", action: #selector(actionDanceTv), keyEquivalent: "")
         danceItem.target = self
         danceItem.image = sfSymbol("tv")
         menu.addItem(danceItem)
@@ -1699,24 +1699,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         menu.addItem(.separator())
 
         // Collection, Timer, Music
-        let galleryItem = NSMenuItem(title: "表情图鉴与成就", action: #selector(openGalleryWindow), keyEquivalent: "")
+        let galleryItem = NSMenuItem(title: "63张彩色图鉴与成就", action: #selector(openGalleryWindow), keyEquivalent: "")
         galleryItem.target = self
         galleryItem.image = sfSymbol("photo.on.rectangle.angled")
         menu.addItem(galleryItem)
 
-        let receiptItem = NSMenuItem(title: "今日收工账单", action: #selector(openReceiptWindow), keyEquivalent: "")
+        let receiptItem = NSMenuItem(title: "今日避难所值班报告", action: #selector(openReceiptWindow), keyEquivalent: "")
         receiptItem.target = self
         receiptItem.image = sfSymbol("doc.text")
         menu.addItem(receiptItem)
 
-        let timerMenuItem = NSMenuItem(title: "倒计时", action: nil, keyEquivalent: "")
+        let timerMenuItem = NSMenuItem(title: "Pip-Boy 倒计时", action: nil, keyEquivalent: "")
         timerMenuItem.image = sfSymbol("timer")
         timerMenuItem.submenu = buildTimerSubmenu()
         menu.addItem(timerMenuItem)
 
-        let musicItem = NSMenuItem(title: "切换音乐联动", action: #selector(actionMusicToggle), keyEquivalent: "")
+        let musicItem = NSMenuItem(title: "切换钻石城电台联动", action: #selector(actionMusicToggle), keyEquivalent: "")
         musicItem.target = self
-        musicItem.image = sfSymbol("music.note")
+        musicItem.image = sfSymbol("radio")
         menu.addItem(musicItem)
 
         menu.addItem(.separator())
@@ -1733,14 +1733,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         axItem.image = sfSymbol("hand.raised")
         menu.addItem(axItem)
 
-        let settingsItem = NSMenuItem(title: "设置…", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: "避难所日志与设置…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settingsItem.target = self
         settingsItem.image = sfSymbol("gearshape")
         menu.addItem(settingsItem)
 
         menu.addItem(.separator())
 
-        let hideItem = NSMenuItem(title: "隐藏梵醺儿", action: #selector(toggleHide), keyEquivalent: ".")
+        let hideItem = NSMenuItem(title: "隐藏避难所小子", action: #selector(toggleHide), keyEquivalent: ".")
         hideItem.keyEquivalentModifierMask = [.command, .shift]
         hideItem.image = sfSymbol("eye.slash")
         hideItem.target = self
@@ -1754,7 +1754,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "退出梵醺儿", action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "退出 Pipi-Boy", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -2148,7 +2148,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             if let pid = win[kCGWindowOwnerPID as String] as? pid_t, pid == selfPid { continue }
             guard let owner = win[kCGWindowOwnerName as String] as? String else { continue }
             let low = owner.lowercased()
-            if low == "fansoule" || low == "梵醺儿桌宠" || low == "window server" || low == "dock" || low == "control center" || low == "systemuiserver" || low == "notification center" || low == "通知中心" {
+            if low == "pipiboy" || low == "哔哔小子桌宠" || low == "fansoule" || low == "梵醺儿桌宠" || low == "window server" || low == "dock" || low == "control center" || low == "systemuiserver" || low == "notification center" || low == "通知中心" {
                 continue
             }
             guard let bd = win[kCGWindowBounds as String] as? [String: Any],
@@ -2751,7 +2751,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             if winPid == selfPid { continue }
             guard let owner = win[kCGWindowOwnerName as String] as? String else { continue }
             let lowerOwner = owner.lowercased()
-            if lowerOwner == "fansoule" || lowerOwner == "梵醺儿桌宠" || lowerOwner == "window server" || lowerOwner == "dock" || lowerOwner == "control center" || lowerOwner == "systemuiserver" || lowerOwner == "notification center" || lowerOwner == "通知中心" {
+            if lowerOwner == "pipiboy" || lowerOwner == "哔哔小子桌宠" || lowerOwner == "fansoule" || lowerOwner == "梵醺儿桌宠" || lowerOwner == "window server" || lowerOwner == "dock" || lowerOwner == "control center" || lowerOwner == "systemuiserver" || lowerOwner == "notification center" || lowerOwner == "通知中心" {
                 continue
             }
             let alpha = (win[kCGWindowAlpha as String] as? Double) ?? 1.0
@@ -3048,7 +3048,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         }
 
         // Report focused app changes (debounced 180ms) so Fan Soule adapts her scene/mood immediately!
-        if !ctx.frontmostOwner.isEmpty && ctx.frontmostOwner.lowercased() != "fansoule" && ctx.frontmostOwner != "梵醺儿桌宠" {
+        if !ctx.frontmostOwner.isEmpty && ctx.frontmostOwner.lowercased() != "pipiboy" && ctx.frontmostOwner != "哔哔小子桌宠" && ctx.frontmostOwner.lowercased() != "fansoule" && ctx.frontmostOwner != "梵醺儿桌宠" {
             let focusKey = "\(ctx.frontmostWindowId)|\(ctx.frontmostOwner)|\(ctx.frontmostBundleId)|\(ctx.frontmostTitle.prefix(40))"
             if focusKey != lastFocusedKey {
                 lastFocusedKey = focusKey
@@ -3525,7 +3525,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     }
 
     func showNativeContextMenu() {
-        let menu = NSMenu(title: "梵醺儿")
+        let menu = NSMenu(title: "避难所小子")
 
         func addItem(
             _ title: String,
@@ -3548,13 +3548,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         }
 
         // Primary quick actions
-        let chatItem = addItem("与醺儿对话…", #selector(openQuickChat), symbol: "bubble.left")
+        let chatItem = addItem("与避难所小子对话…", #selector(openQuickChat), symbol: "bubble.left")
         applyNativeKeyEquivalent(to: chatItem, spec: chatHotkeySpec)
         menu.addItem(chatItem)
 
         menu.addItem(addItem("倒一杯", #selector(actionDrink), symbol: "wineglass.fill"))
 
-        let barRoot = NSMenuItem(title: "特调酒单", action: nil, keyEquivalent: "")
+        let barRoot = NSMenuItem(title: "废土补给站", action: nil, keyEquivalent: "")
         barRoot.image = sfSymbol("wineglass")
         barRoot.submenu = buildCocktailSubmenu()
         menu.addItem(barRoot)
@@ -3563,7 +3563,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
         // Consolidated tools & interactions submenu
         let toolsSub = NSMenu()
-        toolsSub.addItem(addItem("让醺儿说一句", #selector(actionChatRandom), symbol: "sparkles"))
+        toolsSub.addItem(addItem("让小子复古播报一句", #selector(actionChatRandom), symbol: "sparkles"))
         toolsSub.addItem(addItem("防久坐蠕动", #selector(actionWiggle), symbol: "figure.walk"))
 
         let timerRoot = NSMenuItem(title: "倒计时", action: nil, keyEquivalent: "")
@@ -3583,7 +3583,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
 
         toolsSub.addItem(.separator())
         toolsSub.addItem(addItem("表情图鉴与成就", #selector(openGalleryWindow), symbol: "photo.on.rectangle.angled"))
-        toolsSub.addItem(addItem("今日收工账单", #selector(openReceiptWindow), symbol: "doc.text"))
+        toolsSub.addItem(addItem("今日避难所值班报告", #selector(openReceiptWindow), symbol: "doc.text"))
 
         let toolsRoot = NSMenuItem(title: "互动与工具", action: nil, keyEquivalent: "")
         toolsRoot.image = sfSymbol("square.grid.2x2")
@@ -3616,7 +3616,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         menu.addItem(.separator())
 
         menu.addItem(addItem("设置…", #selector(openSettingsWindow), symbol: "gearshape", keyEq: ",", mods: [.command]))
-        let hideItem = addItem(isHiddenPet ? "显示梵醺儿" : "隐藏梵醺儿", #selector(toggleHide), symbol: isHiddenPet ? "eye" : "eye.slash")
+        let hideItem = addItem(isHiddenPet ? "显示避难所小子" : "隐藏避难所小子", #selector(toggleHide), symbol: isHiddenPet ? "eye" : "eye.slash")
         applyNativeKeyEquivalent(to: hideItem, spec: bossHotkeySpec)
         menu.addItem(hideItem)
 
@@ -3642,7 +3642,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             backing: .buffered,
             defer: false
         )
-        win.title = "📜 梵醺儿 · 今日酒馆收工账单"
+        win.title = "📜 避难所小子 · 今日避难所值班报告"
         win.isReleasedWhenClosed = false
         win.appearance = NSAppearance(named: .darkAqua)
         win.backgroundColor = NSColor(red: 0.11, green: 0.09, blue: 0.16, alpha: 1.0)
@@ -3670,11 +3670,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func buildCocktailSubmenu() -> NSMenu {
         let sub = NSMenu()
         let drinks: [(String, String)] = [
-            ("house_wine", "万魔殿招牌红酒"),
-            ("cola_mix", "禁忌双可乐特调"),
-            ("iced_tea", "长岛冰红茶"),
-            ("hell_martini", "地狱粉红马提尼"),
-            ("life_water", "99.5% 生命之水")
+            ("house_wine", "经典核子可乐"),
+            ("cola_mix", "核子樱桃双拼特调"),
+            ("iced_tea", "鲍勃罗夫特酿私酒"),
+            ("hell_martini", "核子胜利 · 夕阳沙士"),
+            ("life_water", "99.5% 核子可乐·量子")
         ]
         for (cid, label) in drinks {
             let item = NSMenuItem(title: label, action: #selector(actionOrderCocktail(_:)), keyEquivalent: "")
@@ -3683,7 +3683,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             sub.addItem(item)
         }
         sub.addItem(.separator())
-        let sober = NSMenuItem(title: "冰水醒酒", action: #selector(actionOrderCocktail(_:)), keyEquivalent: "")
+        let sober = NSMenuItem(title: "消辐宁 (RadAway)", action: #selector(actionOrderCocktail(_:)), keyEquivalent: "")
         sober.target = self
         sober.representedObject = "ice_water"
         sober.image = sfSymbol("drop")
@@ -3725,10 +3725,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             backing: .buffered,
             defer: false
         )
-        win.title = "🖼️ 梵醺儿 · 63张表情图鉴与万魔殿酒单"
+        win.title = "🖼️ 避难所小子 · 63张彩色图鉴与废土补给"
         win.isReleasedWhenClosed = false
         win.appearance = NSAppearance(named: .darkAqua)
-        win.backgroundColor = NSColor(red: 0.11, green: 0.08, blue: 0.16, alpha: 1.0)
+        win.backgroundColor = NSColor(red: 0.05, green: 0.14, blue: 0.27, alpha: 1.0)
         win.center()
 
         let cfg = WKWebViewConfiguration()
@@ -3756,7 +3756,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         postDaemon(path: "settings", payload: ["hideFromScreenShare": hideFromScreenShare])
         let msg = hideFromScreenShare
             ? "🛡️ 已开启录屏/共享屏幕防社死隐身（你自己仍可见）"
-            : "👀 已关闭录屏隐身（现在录屏和共享屏幕都能看到梵醺儿啦）"
+            : "👀 已关闭录屏隐身（现在录屏和共享屏幕都能看到避难所小子啦）"
         postDaemon(path: "event", payload: ["type": "bubble", "text": msg, "tone": "normal", "durationMs": 3600])
     }
 
@@ -3838,7 +3838,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         let trustedNow = AXIsProcessTrustedWithOptions(opts)
         if !trustedNow {
-            // Trigger an actual AX read so macOS TCC registers FanSoule.app into the Accessibility list
+            // Trigger an actual AX read so macOS TCC registers PipiBoy.app into the Accessibility list
             var ref: AnyObject?
             _ = AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &ref)
             // Also jump straight to System Settings -> Privacy & Security -> Accessibility

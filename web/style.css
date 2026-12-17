@@ -94,13 +94,13 @@ html, body {
 
 #pet-sprite,
 #pet-canvas {
-  height: 158px;
+  height: 150px;
   width: auto;
   max-width: 210px;
   object-fit: contain;
   display: block;
   /* 22px hidden waist bleed tucked strictly below the #pet-clip bottom horizon line! */
-  margin-bottom: -22px;
+  margin-bottom: 0px;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
   transition: filter 0.3s ease;
   pointer-events: none;
@@ -108,7 +108,7 @@ html, body {
 
 body.sensor-dim-ambient #pet-sprite,
 body.sensor-dim-ambient #pet-canvas {
-  filter: drop-shadow(0 0 13px rgba(255, 121, 198, 0.5)) drop-shadow(0 4px 14px rgba(189, 147, 249, 0.38));
+  filter: drop-shadow(0 0 13px rgba(247, 209, 23, 0.5)) drop-shadow(0 4px 14px rgba(56, 152, 255, 0.38));
 }
 
 body.sensor-overheat #pet-sprite,
@@ -135,7 +135,7 @@ body.sensor-overheat #pet-canvas {
   border-radius: 999px;
   background: linear-gradient(90deg, rgba(28, 18, 42, 0.72), rgba(54, 30, 68, 0.94) 24%, rgba(64, 34, 78, 0.96) 50%, rgba(54, 30, 68, 0.94) 76%, rgba(28, 18, 42, 0.72));
   border-top: 1.5px solid rgba(255, 152, 200, 0.78);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), 0 0 14px rgba(255, 121, 198, 0.25);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), 0 0 14px rgba(247, 209, 23, 0.25);
   pointer-events: auto;
   cursor: grab;
   overflow: hidden;
@@ -167,7 +167,7 @@ body.mode-fullscreen_bottom_peek #stage {
 body.mode-fullscreen_bottom_peek #pet-sprite,
 body.mode-fullscreen_bottom_peek #pet-canvas {
   height: 150px;
-  margin-bottom: -22px;
+  margin-bottom: 0px;
 }
 
 body.mode-fullscreen_bottom_peek.is-tucked #music-pill {
@@ -243,7 +243,7 @@ body.mode-edge_right #pet-clip {
   top: 0;
   right: 0;
   width: 224px;
-  height: 158px;
+  height: 150px;
   padding: 20px 18px 0 18px;
   transform-origin: 100% 100%;
   transform: translateY(-158px) rotate(-90deg);
@@ -254,7 +254,7 @@ body.mode-edge_right #pet-sprite,
 body.mode-fullscreen_side_peek #pet-canvas,
 body.mode-edge_right #pet-canvas {
   height: 146px;
-  margin-bottom: -22px;
+  margin-bottom: 0px;
 }
 
 body.mode-fullscreen_side_peek #hud,
@@ -466,11 +466,11 @@ body.mode-edge_right .clone-sprite {
 .clone-dot.blocked { background: #ffb86c; box-shadow: 0 0 6px #ffb86c; animation: pulse 0.8s infinite; }
 .clone-dot.done    { background: #50fa7b; box-shadow: 0 0 6px #50fa7b; }
 .clone-dot.error   { background: #ff5555; box-shadow: 0 0 6px #ff5555; animation: pulse 0.6s infinite; }
-.clone-dot.idle    { background: #bd93f9; opacity: 0.8; }
+.clone-dot.idle    { background: #4aa3ff; opacity: 0.8; }
 
 /* Visual tipsy / drunk / music glows */
 body.bac-tipsy #pet-sprite {
-  filter: drop-shadow(0 4px 12px rgba(255, 121, 198, 0.48));
+  filter: drop-shadow(0 4px 12px rgba(247, 209, 23, 0.48));
 }
 
 body.bac-drunk #pet-sprite {
@@ -482,7 +482,7 @@ body.bac-lifewater #pet-sprite {
 }
 
 body.music-playing:not(.state-error):not(.state-fatal) #pet-sprite {
-  filter: drop-shadow(0 4px 14px rgba(139, 233, 253, 0.38)) drop-shadow(0 4px 10px rgba(255, 121, 198, 0.38));
+  filter: drop-shadow(0 4px 14px rgba(139, 233, 253, 0.38)) drop-shadow(0 4px 10px rgba(247, 209, 23, 0.38));
 }
 
 body.state-error #pet-sprite,
@@ -491,11 +491,11 @@ body.state-fatal #pet-sprite {
 }
 
 body.is-dragging #pet-sprite {
-  filter: drop-shadow(0 12px 22px rgba(255, 121, 198, 0.58)) drop-shadow(0 5px 10px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 12px 22px rgba(247, 209, 23, 0.58)) drop-shadow(0 5px 10px rgba(0, 0, 0, 0.55));
 }
 
 body.is-dragging #bar-ledge {
-  box-shadow: 0 0 18px rgba(255, 121, 198, 0.7), 0 6px 18px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 18px rgba(247, 209, 23, 0.7), 0 6px 18px rgba(0, 0, 0, 0.55);
 }
 
 /* ===========================
@@ -533,7 +533,7 @@ body.is-dragging #bar-ledge {
   display: block;
   width: 2.5px;
   border-radius: 2px;
-  background: linear-gradient(180deg, #8be9fd, #ff79c6);
+  background: linear-gradient(180deg, #8be9fd, #f7d117);
   animation: eq-bounce var(--beat-ms, 520ms) ease-in-out infinite alternate;
 }
 
@@ -550,7 +550,7 @@ body.music-playing #pet-sprite,
 body.music-playing #pet-canvas {
   filter:
     drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45))
-    drop-shadow(0 0 calc(var(--audio-glow, 0) * 18px) rgba(255, 121, 198, calc(var(--audio-glow, 0) * 0.78)));
+    drop-shadow(0 0 calc(var(--audio-glow, 0) * 18px) rgba(247, 209, 23, calc(var(--audio-glow, 0) * 0.78)));
 }
 
 .music-meta {
@@ -577,7 +577,7 @@ body.music-playing #pet-canvas {
 }
 
 .music-btn:hover {
-  background: rgba(255, 121, 198, 0.38);
+  background: rgba(247, 209, 23, 0.38);
   transform: scale(1.1);
 }
 
@@ -735,8 +735,8 @@ body.has-jump-target #pet-canvas {
   padding: 5px 6px 5px 10px;
   border-radius: 999px;
   background: rgba(20, 16, 32, 0.95);
-  border: 1.5px solid rgba(255, 121, 198, 0.78);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 14px rgba(255, 121, 198, 0.25);
+  border: 1.5px solid rgba(247, 209, 23, 0.78);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 14px rgba(247, 209, 23, 0.25);
   pointer-events: auto;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -761,7 +761,7 @@ body.has-jump-target #pet-canvas {
 
 #btn-chat-send {
   border: none;
-  background: rgba(255, 121, 198, 0.28);
+  background: rgba(247, 209, 23, 0.28);
   color: #fff;
   width: 22px;
   height: 22px;
@@ -777,7 +777,7 @@ body.has-jump-target #pet-canvas {
 }
 
 #btn-chat-send:hover {
-  background: rgba(255, 121, 198, 0.52);
+  background: rgba(247, 209, 23, 0.52);
   transform: scale(1.06);
 }
 
@@ -855,23 +855,23 @@ body.show-hud #hud {
 .hud-bar-btn {
   margin-top: 6px;
   width: 100%;
-  border: 1px solid rgba(255, 140, 184, 0.58);
+  border: 1.5px solid rgba(247, 209, 23, 0.85);
   border-radius: 8px;
   padding: 5px 7px;
-  background: linear-gradient(135deg, rgba(214, 59, 138, 0.42), rgba(145, 76, 209, 0.42));
-  color: #fff0f7;
+  background: linear-gradient(135deg, #ffe45e, #f7d117);
+  color: #0b2442;
   font-size: 11px;
   font-weight: 800;
   cursor: pointer;
   letter-spacing: 0.2px;
   transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
-  box-shadow: 0 2px 10px rgba(255, 121, 198, 0.22);
+  box-shadow: 0 2px 10px rgba(247, 209, 23, 0.22);
 }
 
 .hud-bar-btn:hover {
   filter: brightness(1.16);
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(255, 121, 198, 0.4);
+  box-shadow: 0 4px 14px rgba(247, 209, 23, 0.4);
 }
 
 /* Flip HUD & bubble side when patrolling near left edge of Kitty bar */
@@ -1032,7 +1032,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   overflow: hidden;
   background: rgba(24, 18, 34, 0.94);
   border: 1.5px solid rgba(255, 140, 184, 0.78);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), 0 0 14px rgba(255, 121, 198, 0.25);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), 0 0 14px rgba(247, 209, 23, 0.25);
   pointer-events: auto;
   cursor: pointer;
   animation: pop-up 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -1195,7 +1195,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   padding: 10px 14px;
   border-radius: 16px;
   background: rgba(28, 18, 36, 0.95);
-  border: 2px solid #ff79c6;
+  border: 2px solid #f7d117;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
   max-width: 280px;
   text-align: center;
@@ -1232,7 +1232,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 }
 
 #btn-wiggle-drink {
-  background: linear-gradient(135deg, #ff79c6, #ff5555);
+  background: linear-gradient(135deg, #f7d117, #ff5555);
   color: #fff;
 }
 
@@ -1350,9 +1350,10 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 }
 
 .bar-tab.active {
-  background: linear-gradient(135deg, #d63b8a, #9452d6);
-  color: #fff;
-  box-shadow: 0 2px 10px rgba(255, 121, 198, 0.35);
+  background: linear-gradient(135deg, #ffe45e, #f7d117);
+  color: #0b2442;
+  font-weight: 800;
+  box-shadow: 0 2px 10px rgba(247, 209, 23, 0.42);
 }
 
 .bar-career-badge {
@@ -1361,8 +1362,8 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(20, 14, 32, 0.86);
-  border: 1px solid rgba(189, 147, 249, 0.38);
-  color: #e9d5ff;
+  border: 1px solid rgba(56, 152, 255, 0.38);
+  color: #dceeff;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1388,7 +1389,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 }
 
 .bar-mini-btn:hover {
-  background: rgba(255, 121, 198, 0.3);
+  background: rgba(247, 209, 23, 0.3);
   transform: scale(1.06);
 }
 
@@ -1406,8 +1407,8 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   margin-bottom: 4px;
   border-radius: 14px;
   background: rgba(24, 15, 36, 0.92);
-  border: 1.5px solid rgba(255, 121, 198, 0.56);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 0 18px rgba(255, 121, 198, 0.16);
+  border: 1.5px solid rgba(247, 209, 23, 0.56);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 0 18px rgba(247, 209, 23, 0.16);
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.42;
@@ -1429,8 +1430,8 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   width: 10px;
   height: 10px;
   background: rgba(24, 15, 36, 0.94);
-  border-right: 1.5px solid rgba(255, 121, 198, 0.56);
-  border-bottom: 1.5px solid rgba(255, 121, 198, 0.56);
+  border-right: 1.5px solid rgba(247, 209, 23, 0.56);
+  border-bottom: 1.5px solid rgba(247, 209, 23, 0.56);
   transform: translateX(-50%) rotate(45deg);
 }
 
@@ -1463,8 +1464,8 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 }
 
 .bar-wing.is-turn {
-  border-color: rgba(255, 121, 198, 0.86);
-  box-shadow: 0 0 20px rgba(255, 121, 198, 0.28), 0 8px 20px rgba(0, 0, 0, 0.42);
+  border-color: rgba(247, 209, 23, 0.86);
+  box-shadow: 0 0 20px rgba(247, 209, 23, 0.28), 0 8px 20px rgba(0, 0, 0, 0.42);
 }
 
 .wing-head {
@@ -1481,7 +1482,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   font-size: 9.5px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(255, 121, 198, 0.3);
+  background: rgba(247, 209, 23, 0.3);
   color: #fff;
   animation: pulse 1.2s infinite;
 }
@@ -1510,8 +1511,8 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   align-items: center;
   gap: 5px;
   width: 100%;
-  border: 1px solid rgba(189, 147, 249, 0.44);
-  background: rgba(189, 147, 249, 0.16);
+  border: 1px solid rgba(56, 152, 255, 0.44);
+  background: rgba(56, 152, 255, 0.16);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -1523,8 +1524,8 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 }
 
 .bar-item-pill:hover:not(:disabled) {
-  background: rgba(255, 121, 198, 0.32);
-  border-color: #ff79c6;
+  background: rgba(247, 209, 23, 0.32);
+  border-color: #f7d117;
   transform: translateX(2px);
 }
 
@@ -1561,7 +1562,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   height: 100%;
   width: 0%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #ff79c6, #ffb86c, #ff5555);
+  background: linear-gradient(90deg, #f7d117, #ffb86c, #ff5555);
   transition: width 0.35s ease;
 }
 
@@ -1583,7 +1584,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 
 #bar-dealer-wrap.can-pour:hover #bar-pet-sprite {
   transform: scale(1.035) translateY(-2px);
-  filter: drop-shadow(0 0 18px rgba(255, 121, 198, 0.55));
+  filter: drop-shadow(0 0 18px rgba(247, 209, 23, 0.55));
 }
 
 #bar-dealer-wrap.can-pour:active #bar-pet-sprite {
@@ -1641,7 +1642,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   width: auto;
   pointer-events: none;
   z-index: 6;
-  filter: drop-shadow(0 0 14px rgba(255, 121, 198, 0.7));
+  filter: drop-shadow(0 0 14px rgba(247, 209, 23, 0.7));
 }
 
 #bar-particles {
@@ -1667,11 +1668,11 @@ body.show-hud #main-pet-wrap.hud-right #hud {
       rgba(0, 0, 0, 0.06) 56px
     ),
     linear-gradient(180deg, #321b40 0%, #21122c 36%, #150c1e 100%);
-  border: 1.5px solid rgba(255, 121, 198, 0.48);
+  border: 1.5px solid rgba(247, 209, 23, 0.48);
   border-top: 3px solid #ff8ec7;
   box-shadow:
     0 18px 42px rgba(0, 0, 0, 0.68),
-    0 0 28px rgba(255, 121, 198, 0.2),
+    0 0 28px rgba(247, 209, 23, 0.2),
     inset 0 2px 14px rgba(255, 140, 198, 0.22);
   padding: 11px 14px 11px;
   pointer-events: auto;
@@ -1684,7 +1685,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   left: 20px;
   right: 20px;
   height: 2px;
-  background: linear-gradient(90deg, transparent, #ff79c6, #8be9fd, #ff79c6, transparent);
+  background: linear-gradient(90deg, transparent, #f7d117, #8be9fd, #f7d117, transparent);
   filter: blur(0.6px);
 }
 
@@ -1698,7 +1699,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 
 .counter-round {
   font-weight: 800;
-  color: #e9d5ff;
+  color: #dceeff;
 }
 
 .counter-shells {
@@ -1707,7 +1708,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   font-weight: 800;
 }
 
-.sh-live { color: #ff79c6; }
+.sh-live { color: #f7d117; }
 .sh-blank { color: #8be9fd; }
 
 /* Real Shot Glasses on the Bar Tabletop */
@@ -1720,7 +1721,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   padding: 6px 4px 8px;
   margin-bottom: 8px;
   border-radius: 12px;
-  background: radial-gradient(ellipse at center bottom, rgba(255, 121, 198, 0.1), rgba(10, 6, 16, 0.48) 72%);
+  background: radial-gradient(ellipse at center bottom, rgba(247, 209, 23, 0.1), rgba(8, 25, 48, 0.48) 72%);
   border-bottom: 1px solid rgba(255, 140, 184, 0.18);
 }
 
@@ -1806,7 +1807,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   bottom: 2px;
   height: 66%;
   border-radius: 2px 2px 7px 7px;
-  background: linear-gradient(180deg, rgba(189, 147, 249, 0.85), rgba(114, 52, 168, 0.92));
+  background: linear-gradient(180deg, rgba(56, 152, 255, 0.85), rgba(22, 82, 152, 0.92));
   transition: height 0.25s ease, background 0.25s ease;
 }
 
@@ -1826,7 +1827,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 
 .shot-slot.current .shot-glass {
   border-color: #ff9ece;
-  box-shadow: 0 0 18px rgba(255, 121, 198, 0.55), 0 8px 16px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 18px rgba(247, 209, 23, 0.55), 0 8px 16px rgba(0, 0, 0, 0.5);
 }
 
 .shot-slot.current.doubled .shot-glass {
@@ -1850,7 +1851,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   font-weight: 900;
   padding: 1px 6px;
   border-radius: 999px;
-  background: #ff79c6;
+  background: #f7d117;
   color: #160c22;
   white-space: nowrap;
 }
@@ -1871,12 +1872,12 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   border: none;
   border-radius: 12px;
   padding: 10px 14px;
-  background: linear-gradient(135deg, #ff79c6, #bd93f9);
-  color: #160c22;
+  background: linear-gradient(135deg, #ffe45e, #f7d117);
+  color: #0b2442;
   font-size: 13.5px;
   font-weight: 900;
   cursor: pointer;
-  box-shadow: 0 6px 20px rgba(255, 121, 198, 0.34);
+  box-shadow: 0 6px 20px rgba(247, 209, 23, 0.34);
   transition: transform 0.14s ease, filter 0.14s ease;
 }
 
@@ -1938,14 +1939,15 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 }
 
 .bar-play-btn.self {
-  background: linear-gradient(135deg, #4b3a76, #7d4fb0);
-  border: 1px solid rgba(189, 147, 249, 0.58);
+  background: linear-gradient(135deg, #154d8c, #1f6ec2);
+  border: 1.5px solid rgba(96, 197, 255, 0.7);
 }
 
 .bar-play-btn.pet {
-  background: linear-gradient(135deg, #d63b8a, #ff5c8a);
-  border: 1px solid rgba(255, 165, 208, 0.68);
-  box-shadow: 0 6px 18px rgba(255, 92, 138, 0.3);
+  background: linear-gradient(135deg, #ffe45e, #f7d117);
+  color: #0b2442;
+  border: 1.5px solid #fff3a3;
+  box-shadow: 0 6px 18px rgba(247, 209, 23, 0.35);
 }
 
 #bar-outcome {
@@ -1983,7 +1985,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   width: 0; height: 0;
   border-left: 8px solid transparent;
   border-right: 8px solid transparent;
-  border-top: 14px solid #ff79c6;
+  border-top: 14px solid #f7d117;
   z-index: 4;
 }
 
@@ -1991,7 +1993,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
   width: 142px;
   height: 142px;
   border-radius: 50%;
-  box-shadow: 0 0 20px rgba(255, 121, 198, 0.3);
+  box-shadow: 0 0 20px rgba(247, 209, 23, 0.3);
   transition: transform 2.5s cubic-bezier(0.14, 0.85, 0.2, 1);
 }
 
@@ -2024,7 +2026,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 
 .dec-chip {
   border: 1px solid rgba(255, 140, 184, 0.36);
-  background: rgba(255, 121, 198, 0.14);
+  background: rgba(247, 209, 23, 0.14);
   color: #ffd7eb;
   font-size: 10.5px;
   font-weight: 700;
@@ -2034,7 +2036,7 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 }
 
 .dec-chip:hover {
-  background: rgba(255, 121, 198, 0.3);
+  background: rgba(247, 209, 23, 0.3);
 }
 
 .dec-area {
@@ -2055,14 +2057,14 @@ body.show-hud #main-pet-wrap.hud-right #hud {
 }
 
 .dec-area:focus {
-  border-color: #ff79c6;
+  border-color: #f7d117;
 }
 
 .dec-verdict {
   margin-top: 7px;
   padding: 6px 10px;
   border-radius: 9px;
-  background: rgba(255, 121, 198, 0.16);
+  background: rgba(247, 209, 23, 0.16);
   border: 1px solid rgba(255, 140, 184, 0.4);
   font-size: 11.5px;
   color: #fff0f7;

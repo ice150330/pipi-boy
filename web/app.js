@@ -116,7 +116,7 @@
   const STATE_LABELS = {
     peek: "偷窥中",
     idle_sober: "清醒监工",
-    idle_tipsy: "微醺摸鱼",
+    idle_tipsy: "轻度辐射",
     idle_drunk: "喝上头了",
     thinking: "托腮思考",
     thinking_deep: "托腮犯困",
@@ -129,12 +129,12 @@
     fatal: "灵魂出窍",
     dizzy: "看醉了",
     drinking: "咕嘟喝酒",
-    ethanol: "生命之水!",
+    ethanol: "核子量子!",
     petted: "诶嘿嘿",
     sleepy: "熬夜劝睡",
     wiggle_break: "防久坐蠕动",
     music_rock: "摇滚打call",
-    music_chill: "微醺听歌",
+    music_chill: "电台惬意",
     music_emo: "深夜听歌",
     music_groove: "踩点摇摆",
     scene_coding: "代码监工",
@@ -150,7 +150,7 @@
 
   let state = {
     mood: "idle_sober",
-    gif: "fan_33.gif",
+    gif: "pip_33.gif",
     animSeq: 1,
     isOneShot: false,
     bac: 0,
@@ -173,7 +173,7 @@
       wigglePatrol: false,
       crawlSpeed: 48,
       crawlIntervalSec: 45,
-      wiggleGifs: ["fan_57.gif", "fan_58.gif"],
+      wiggleGifs: ["pip_57.gif", "pip_58.gif"],
       dragEffects: true,
       musicEnabled: true,
       musicGrooveIntensity: 1.0,
@@ -182,22 +182,22 @@
   };
 
   // Same-scale upright flustered/surprised expressions only — zero jarring shape morph while dragging!
-  const DRAG_GIFS = ["fan_49.gif", "fan_40.gif"];
+  const DRAG_GIFS = ["pip_49.gif", "pip_40.gif"];
   const DRAG_LINES = [
-    "诶诶，达令突然拎着我要去哪呀～？",
+    "哇哦居民！您这是要把避难所小子空投到哪去呀？👍",
     "别晃嘛亲爱的，我手里的烈酒要洒啦♪",
-    "嘿嘿，达令想把我藏到哪个窗口边上呀？"
+    "嘿嘿，居民要把 Pip-Boy 部署到哪个终端窗口边上？"
   ];
   // GIFs that require a horizontal desk/floor edge (never on a vertical side wall!)
   const HORIZONTAL_ONLY_GIFS = new Set([
-    "fan_12.gif", "fan_13.gif", "fan_20.gif", "fan_21.gif",
-    "fan_25.gif", "fan_27.gif", "fan_30.gif", "fan_52.gif",
-    "fan_56.gif", "fan_57.gif", "fan_58.gif", "fan_51.gif", "fan_00.gif"
+    "pip_12.gif", "pip_13.gif", "pip_20.gif", "pip_21.gif",
+    "pip_25.gif", "pip_27.gif", "pip_30.gif", "pip_52.gif",
+    "pip_56.gif", "pip_57.gif", "pip_58.gif", "pip_51.gif", "pip_00.gif"
   ]);
   // Real edge-wiggle GIFs — STRICTLY allowed ONLY while actively crawling along a real supported horizontal edge!
-  const WIGGLE_ONLY_GIFS = new Set(["fan_57.gif", "fan_58.gif", "fan_51.gif", "fan_00.gif"]);
+  const WIGGLE_ONLY_GIFS = new Set(["pip_57.gif", "pip_58.gif", "pip_51.gif", "pip_00.gif"]);
   // Disembodied hands / opaque-bg video — NEVER allowed on main transparent sprite!
-  const NEVER_MAIN_GIFS = new Set(["fan_54.gif", "fan_55.gif", "fan_59.gif"]);
+  const NEVER_MAIN_GIFS = new Set(["pip_55.gif", "pip_59.gif"]);
   let activeCrawlGif = null;
   let activeDragGif = null;
   let hostSettingsSynced = false;
@@ -345,7 +345,7 @@
     }).catch(() => {});
   }
 
-  function spawnParticles(emojis = ["🍷", "✨"], count = 4) {
+  function spawnParticles(emojis = ["👍", "✨"], count = 4) {
     const sideMode = isSideWallMode();
     for (let i = 0; i < count; i++) {
       const span = document.createElement("span");
@@ -478,7 +478,7 @@
 
     // Only touch src when changed (or force Frame-0 restart for new one-shot sequences!)
     const musicHypeOverride = (state.mood.startsWith("music_") && life.audioHypeGif) ? life.audioHypeGif : null;
-    const desiredGif = activeDragGif || activeCrawlGif || musicHypeOverride || state.gif || "fan_33.gif";
+    const desiredGif = activeDragGif || activeCrawlGif || musicHypeOverride || state.gif || "pip_33.gif";
     const forceOneShotSeq = (!activeDragGif && !activeCrawlGif && state.isOneShot && state.animSeq !== lastAppliedOneShotSeq)
       ? state.animSeq
       : null;
@@ -505,9 +505,9 @@
     if (bacRounded >= 85) {
       hudBacFill.style.background = "linear-gradient(90deg, #ffb86c, #ff5555)";
     } else if (bacRounded >= 35) {
-      hudBacFill.style.background = "linear-gradient(90deg, #ff79c6, #ffb86c)";
+      hudBacFill.style.background = "linear-gradient(90deg, #f7d117, #ffb86c)";
     } else {
-      hudBacFill.style.background = "linear-gradient(90deg, #ff9ece, #bd93f9)";
+      hudBacFill.style.background = "linear-gradient(90deg, #ff9ece, #1e6fc4)";
     }
     hudCtx.textContent = state.contextPct != null ? `Ctx ${Math.round(state.contextPct)}%` : "Ctx --";
     hudSit.textContent = `⏱ ${Math.floor(state.codingMinutes || 0)}m`;
@@ -534,14 +534,14 @@
     }
 
     // Floating Meme Card (99.5% life water / cola mix / iced tea / gallery meme preview)
-    const mc = state.memeCard || (state.ethanolWarning ? { file: "fan_62.jpg", tag: "🧪 生命之水 99.5% · 该醒酒了!" } : null);
+    const mc = state.memeCard || (state.ethanolWarning ? { file: "pip_62.gif", tag: "☢️ 核子可乐·量子 99.5% · 快扎消辐宁!" } : null);
     if (mc && mc.file) {
       const targetSrc = `/assets/gifs/${mc.file}`;
       if (ethanolImg && ethanolImg.dataset.file !== mc.file) {
         ethanolImg.dataset.file = mc.file;
         ethanolImg.src = targetSrc;
       }
-      if (ethanolTag) ethanolTag.textContent = mc.tag || "生命之水 99.5% · 该醒酒了!";
+      if (ethanolTag) ethanolTag.textContent = mc.tag || "核子可乐·量子 99.5% · 快扎消辐宁!";
       ethanolCard.dataset.file = mc.file;
       ethanolCard.classList.remove("hidden");
     } else {
@@ -689,30 +689,30 @@
   }
 
   function resolveContextSafeGif(candidate) {
-    let g = candidate || "fan_33.gif";
+    let g = candidate || "pip_33.gif";
     // Permanently block disembodied hands & opaque-bg video from main sprite
     if (NEVER_MAIN_GIFS.has(g)) {
-      return "fan_33.gif";
+      return "pip_33.gif";
     }
     // NEVER show wiggle GIFs when standing still or when there is no real window/dialog support!
     if (WIGGLE_ONLY_GIFS.has(g) && (life.patrolState !== "crawl" || !canCrawlOnSupport())) {
       if (state.mood === "long_thinking" || state.mood === "thinking" || state.mood === "thinking_deep") {
-        return isSideWallMode() ? "fan_42.gif" : "fan_27.gif";
+        return isSideWallMode() ? "pip_42.gif" : "pip_27.gif";
       }
-      return state.bac >= 70 ? "fan_37.gif" : "fan_33.gif";
+      return state.bac >= 70 ? "pip_37.gif" : "pip_33.gif";
     }
     // On vertical side walls, never show flat-on-desk / floor-fall / pancake sprites!
     if (isSideWallMode() && HORIZONTAL_ONLY_GIFS.has(g)) {
       if (state.mood === "thinking" || state.mood === "thinking_deep" || state.mood === "long_thinking" || state.mood === "tool_calling") {
-        return "fan_42.gif";
+        return "pip_42.gif";
       }
       if (state.mood === "scene_design_write" || state.mood === "scene_research") {
-        return "fan_38.gif";
+        return "pip_38.gif";
       }
       if (state.mood === "error" || state.mood === "dizzy") {
-        return "fan_46.gif";
+        return "pip_46.gif";
       }
-      return state.bac >= 70 ? "fan_37.gif" : "fan_33.gif";
+      return state.bac >= 70 ? "pip_37.gif" : "pip_33.gif";
     }
     return g;
   }
@@ -798,12 +798,12 @@
   // Calibrated rhythm-loop GIFs (measured via per-frame vertical/horizontal centroid analysis):
   // beats = musical beats per full GIF cycle; anchorFrac = fraction of loop where visual downbeat lands!
   const RHYTHM_GIF_META = {
-    "fan_26.gif": { beats: 1, anchorFrac: 0.17 }, // 6f 540ms, peakDown=frame 1
-    "fan_28.gif": { beats: 1, anchorFrac: 0.17 }, // 6f 540ms, peakDown=frame 1
-    "fan_50.gif": { beats: 1, anchorFrac: 0.33 }, // 6f 500ms, peakDown=frame 2
-    "fan_01.gif": { beats: 1, anchorFrac: 0.00 }, // 4f 500ms, peakDown=frame 0
-    "fan_18.gif": { beats: 1, anchorFrac: 0.50 }, // 4f 330ms, peakDown=frame 2
-    "fan_19.gif": { beats: 1, anchorFrac: 0.50 }  // 4f 330ms, peakDown=frame 2
+    "pip_26.gif": { beats: 1, anchorFrac: 0.17 }, // 6f 540ms, peakDown=frame 1
+    "pip_28.gif": { beats: 1, anchorFrac: 0.17 }, // 6f 540ms, peakDown=frame 1
+    "pip_50.gif": { beats: 1, anchorFrac: 0.33 }, // 6f 500ms, peakDown=frame 2
+    "pip_01.gif": { beats: 1, anchorFrac: 0.00 }, // 4f 500ms, peakDown=frame 0
+    "pip_18.gif": { beats: 1, anchorFrac: 0.50 }, // 4f 330ms, peakDown=frame 2
+    "pip_19.gif": { beats: 1, anchorFrac: 0.50 }  // 4f 330ms, peakDown=frame 2
   };
 
   function currentMusicGifName() {
@@ -868,8 +868,8 @@
     const all = new Set([
       ...getMusicIdlePool(),
       ...getMusicHypePool(),
-      "fan_18.gif",
-      "fan_19.gif"
+      "pip_18.gif",
+      "pip_19.gif"
     ]);
     for (const g of all) {
       void window.FanGifPlayer.load(`/assets/gifs/${g}`);
@@ -919,13 +919,13 @@
     const pool = (state.settings?.wiggleGifs && state.settings.wiggleGifs.length > 0)
       ? state.settings.wiggleGifs.filter((g) => WIGGLE_ONLY_GIFS.has(g))
       : [];
-    const safePool = pool.length > 0 ? pool : ["fan_57.gif", "fan_58.gif"];
+    const safePool = pool.length > 0 ? pool : ["pip_57.gif", "pip_58.gif"];
     return safePool[Math.floor(Math.random() * safePool.length)];
   }
 
   function openDanceTv(durationMs = 14000) {
     if (!danceTv || !danceTvImg) return;
-    danceTvImg.src = `/assets/gifs/fan_59.gif?t=${Date.now()}`;
+    danceTvImg.src = `/assets/gifs/pip_59.gif?t=${Date.now()}`;
     danceTv.classList.remove("hidden");
     summonPeekPopout(durationMs);
     clearTimeout(danceTvTimer);
@@ -941,8 +941,8 @@
     reportHitRects(true);
   }
 
-  const DEFAULT_MUSIC_IDLE_GIFS = ["fan_26.gif", "fan_38.gif"];
-  const DEFAULT_MUSIC_HYPE_GIFS = ["fan_26.gif", "fan_28.gif", "fan_50.gif", "fan_48.gif"];
+  const DEFAULT_MUSIC_IDLE_GIFS = ["pip_26.gif", "pip_18.gif"];
+  const DEFAULT_MUSIC_HYPE_GIFS = ["pip_26.gif", "pip_08.gif", "pip_28.gif", "pip_50.gif"];
   function getMusicIdlePool() {
     const pool = state.settings?.musicIdleGifs;
     return Array.isArray(pool) && pool.length > 0 ? pool : DEFAULT_MUSIC_IDLE_GIFS;
@@ -953,8 +953,8 @@
   }
   function getMusicAnchorGif() {
     const idle = getMusicIdlePool();
-    if (idle.includes("fan_26.gif")) return "fan_26.gif";
-    return idle[0] || "fan_26.gif";
+    if (idle.includes("pip_26.gif")) return "pip_26.gif";
+    return idle[0] || "pip_26.gif";
   }
   const eqSpans = musicPill ? Array.from(musicPill.querySelectorAll(".eq-bars span")) : [];
 
@@ -1030,7 +1030,7 @@
     life.audioHypeGif = gifName;
     if (activeDragGif || activeCrawlGif) return;
     if (changed || opts.forceRestart) {
-      applySprite(gifName || state.gif || "fan_33.gif", opts.forceRestart ? Date.now() : null);
+      applySprite(gifName || state.gif || "pip_33.gif", opts.forceRestart ? Date.now() : null);
       if (opts.squash !== false) {
         const dir = opts.flipSide ? -phys.facing.target : phys.facing.target;
         triggerSquash(1.08, 0.93, -34, dir * 18);
@@ -1078,7 +1078,7 @@
       if (energy >= 0.54 && onBeat) {
         life.musicStage = "bridge";
         life.musicStageUntil = now + 680;
-        const bridgeGif = (drunkTier === "drunk" || drunkTier === "lifewater") ? "fan_19.gif" : "fan_18.gif";
+        const bridgeGif = (drunkTier === "drunk" || drunkTier === "lifewater") ? "pip_19.gif" : "pip_18.gif";
         setMusicHypeGif(bridgeGif, { forceRestart: true, flipSide: false });
         return;
       }
@@ -1135,13 +1135,13 @@
     if (activeCrawlGif === gifName) return;
     activeCrawlGif = gifName;
     if (activeDragGif) return;
-    applySprite(gifName || state.gif || "fan_33.gif");
+    applySprite(gifName || state.gif || "pip_33.gif");
   }
 
   function setDragGif(gifName) {
     if (activeDragGif === gifName) return;
     activeDragGif = gifName;
-    applySprite(gifName || activeCrawlGif || state.gif || "fan_33.gif");
+    applySprite(gifName || activeCrawlGif || state.gif || "pip_33.gif");
   }
 
   function isBottomBezelMode() {
@@ -1652,7 +1652,7 @@
   function setWiggleActive(active, message) {
     if (active) {
       if (barOpen) closeBarStage();
-      wiggleText.textContent = message || "坐太久啦！醺儿沿着底边蠕动提醒——快起身喝水拉伸！";
+      wiggleText.textContent = message || "避难所防久坐操播报！小子已经开始跳绳啦——快起身喝水拉伸！";
       wiggleSprite.src = `/assets/gifs/${pickWiggleGif()}`;
       stage.classList.add("hidden");
       wiggleOverlay.classList.remove("hidden");
@@ -1812,7 +1812,7 @@
         life.patrolState = "rest";
         setCrawlGif(null);
       }
-      applySprite(activeDragGif || activeCrawlGif || state.gif || "fan_33.gif");
+      applySprite(activeDragGif || activeCrawlGif || state.gif || "pip_33.gif");
       triggerSquash(1.06, 0.95, -40);
       if (state.effectiveMode === "fullscreen_bottom_peek" || state.effectiveMode === "fullscreen_side_peek") {
         // Brief friendly peek when entering fullscreen, then smoothly tuck into bezel!
@@ -1895,18 +1895,18 @@
       let dragPool = DRAG_GIFS;
       let dragLines = DRAG_LINES;
       if (tier === "lifewater" || tier === "drunk") {
-        dragPool = ["fan_46.gif", "fan_37.gif"];
+        dragPool = ["pip_46.gif", "pip_37.gif"];
         dragLines = [
-          "呜哇——达令别晃了，万魔殿都在转圈圈了…嗝…",
+          "呜哇——居民别晃啦，盖革计数器都要被甩飞啦…☢️",
           "放我下来啦亲爱的…再晃我真要吐出灵魂了…",
-          "唔…达令拎着喝醉的恶魔甩来甩去，太过分咯…"
+          "唔…高辐射状态下禁止剧烈摇晃避难所吉祥物哦！"
         ];
       } else if (tier === "tipsy") {
-        dragPool = ["fan_49.gif", "fan_35.gif"];
+        dragPool = ["pip_49.gif", "pip_35.gif"];
         dragLines = [
-          "嘿嘿～被达令拎起来飘呀飘的，好晕好开心♪",
+          "嘿嘿～低重力漂浮体验！避难所科技为您点赞👍",
           "慢点嘛亲爱的，我可是喝醉也能走直线的…大概～",
-          "带微醺的我私奔去哪个窗口呀，达令？🍷"
+          "带轻度辐射的小子去巡视哪个新窗口呀，居民？🥤"
         ];
       }
       setDragGif(dragPool[Math.floor(Math.random() * dragPool.length)]);
@@ -2264,7 +2264,7 @@
         showBubble("💤 已暂停自动蠕动爬行～", "normal", 3000);
       } else {
         life.nextPatrolAt = performance.now() + 300;
-        showBubble("🐛 醺儿开始在你的对话框上蠕动巡逻！", "success", 3400);
+        showBubble("🐈 避难所小子携黑猫开始沿窗口边巡逻！", "success", 3400);
       }
     }
     else if (action === "open_settings") postBridge({ type: "openSettings" });
@@ -2322,10 +2322,10 @@
   });
 
   ethanolCard.addEventListener("click", () => {
-    const file = ethanolCard.dataset.file || "fan_62.jpg";
+    const file = ethanolCard.dataset.file || "pip_62.gif";
     ethanolCard.classList.add("hidden");
     reportHitRects(true);
-    if (file === "fan_62.jpg" && state.bac >= 85) {
+    if (file === "pip_62.gif" && state.bac >= 85) {
       postEvent("sober_up");
       spawnParticles(["💧", "✨"], 5);
     } else {
@@ -2400,7 +2400,7 @@
       }
       // Close input bar immediately and return focus smoothly (unless tool focuses another window)
       closeChatBar(true);
-      showBubble("🍷 达令稍等一下哦，醺儿这就回你♪", "normal", 6000);
+      showBubble("📻 避难所电台接收中，小子马上回你👍", "normal", 6000);
       try {
         const res = await fetch("/chat", {
           method: "POST",
@@ -2409,7 +2409,7 @@
         });
         const data = await res.json();
         if (!data?.ok) {
-          showBubble(data?.error ? `⚠️ ${data.error}` : "唔，脑子喝迷糊了一下，达令再说一遍嘛～", "normal", 3800);
+          showBubble(data?.error ? `⚠️ ${data.error}` : "滴——无线电有点杂音，居民再说一遍呗～", "normal", 3800);
         }
       } catch {
         showBubble("唔，刚刚走神没听清，亲爱的再说一句嘛～", "normal", 3600);
@@ -2426,7 +2426,7 @@
   }
 
   // ===========================
-  // In-Overlay Pandemonium Bar Counter ("万魔殿吧台 · 轮盘拼酒")
+  // In-Overlay Pandemonium Bar Counter ("避难所吧台 · 轮盘拼酒")
   // ===========================
   function barSpawnParticles(symbols, count = 6) {
     if (!barParticles) return;
@@ -2445,7 +2445,7 @@
 
   function playBarTossFx() {
     if (!barTossFx) return;
-    barTossFx.src = `/assets/gifs/fan_55.gif?t=${Date.now()}`;
+    barTossFx.src = `/assets/gifs/pip_55.gif?t=${Date.now()}`;
     barTossFx.classList.remove("hidden");
     postBridge({ type: "playSound", name: "Glass" });
     clearTimeout(barTossTimer);
@@ -2480,10 +2480,10 @@
     }
     if (!m) {
       barLastRound = 0;
-      if (barPetSprite) barPetSprite.src = "/assets/gifs/fan_32.gif";
+      if (barPetSprite) barPetSprite.src = "/assets/gifs/pip_32.gif";
       if (barStartWrap) barStartWrap.classList.remove("hidden");
       if (barActionWrap) barActionWrap.classList.add("hidden");
-      if (btnBarStart) btnBarStart.textContent = "🎲 坐上吧台 · 开一局轮盘拼酒";
+      if (btnBarStart) btnBarStart.textContent = "🎲 坐上吧台 · 开一局核子轮盘";
       if (barCupsRow) {
         barCupsRow.innerHTML = [1, 2, 3, 4].map((n) => `
           <div class="shot-slot">
@@ -2521,17 +2521,17 @@
     if (barRoundLabel) {
       barRoundLabel.textContent = m.active
         ? `第 ${m.round} 轮 · 剩 ${m.remainingTotal} 杯${m.doubleActive ? " · 🔥烈度×2" : ""}`
-        : (m.winner === "user" ? "🏆 达令胜利！醺儿喝翻啦！" : "😈 醺儿胜利！灵魂归万魔殿啦♪");
+        : (m.winner === "user" ? "🏆 居民胜利！小子辐射满载举白旗！" : "☢️ 小子胜利！笑纳今日瓶盖大奖👍");
     }
     if (barCntLive) barCntLive.textContent = `🔥 烈酒 ${m.remainingLive}`;
     if (barCntBlank) barCntBlank.textContent = `🧊 清水 ${m.remainingBlank}`;
     if (barOutcome) barOutcome.textContent = m.lastOutcome || "";
-    if (barPetItemsBadge) barPetItemsBadge.textContent = `🎒 醺儿道具：${m.petItemCount || 0}`;
+    if (barPetItemsBadge) barPetItemsBadge.textContent = `🎒 小子道具：${m.petItemCount || 0}`;
 
     const canAct = m.active && m.turn === "user" && !barBusy;
     if (barDealerWrap) {
       barDealerWrap.classList.toggle("can-pour", canAct);
-      barDealerWrap.title = canAct ? "直接点击醺儿 = 敬她这杯🍷" : "";
+      barDealerWrap.title = canAct ? "直接点击避难所小子 = 递给他这瓶☢️" : "";
     }
 
     // Render real glass shot cups
@@ -2575,7 +2575,7 @@
       if (barActionWrap) barActionWrap.classList.add("hidden");
       if (barStartWrap) barStartWrap.classList.remove("hidden");
       if (btnBarStart) {
-        btnBarStart.textContent = m.winner === "user" ? "🥂 再开一局！（趁她微醺连庄）" : "🔥 不服！再来一局喝回来！";
+        btnBarStart.textContent = m.winner === "user" ? "🥤 再开一局！（趁运气爆棚连庄）" : "☢️ 不服！再来一局赢回瓶盖！";
       }
     }
 
@@ -2625,7 +2625,7 @@
       if (data?.ok && data.match) {
         // Animate cup flying toward target (self vs dealer) before landing outcome
         const outcomeText = String(data.match.lastOutcome || "");
-        const pouredToUser = outcomeText.includes("醺儿敬你");
+        const pouredToUser = outcomeText.includes("避难所小子递给你");
         if (curCup) {
           curCup.classList.remove("pet-lifting");
           curCup.classList.add(pouredToUser ? "fly-self" : "fly-pet");
@@ -2721,7 +2721,7 @@
     dinner: ["火锅", "烧烤", "日料拉面", "轻食沙拉", "楼下随便吃"],
     code: ["彻底重构爽一把", "先跑通明天再说", "让AI帮我重写", "先喝一杯再想"],
     rest: ["再专注20分钟", "立刻起身喝水", "直接收工睡觉", "听首歌发会儿呆"],
-    drink: ["招牌红酒", "双可乐特调", "长岛冰红茶", "粉红马提尼", "生命之水"]
+    drink: ["经典核子可乐", "核子樱桃双拼", "鲍勃罗夫私酒", "核子胜利沙士", "99.5%核子量子"]
   };
   const BAR_WHEEL_COLORS = ["#c84b91", "#6f4ea8", "#d65a7b", "#4e6fa8", "#a84e8b", "#5989a8", "#d96b6b", "#7c5cbf"];
 
@@ -2896,7 +2896,7 @@
     btnBarSpin.addEventListener("click", async () => {
       const options = getBarDecideOptions();
       if (options.length < 2) {
-        if (barSpeechText) barSpeechText.textContent = "至少写 2 个选项我才能帮你转轮盘嘛，达令～";
+        if (barSpeechText) barSpeechText.textContent = "至少写 2 个选项才能启动 S.P.E.C.I.A.L. 幸运转盘哦，居民！";
         return;
       }
       btnBarSpin.disabled = true;
@@ -2923,8 +2923,8 @@
             barCareerBadge.textContent = `${data.career.wins || 0}胜 ${data.career.losses || 0}负 · 连胜${data.career.streak || 0}`;
           }
           setTimeout(() => {
-            if (barPetSprite) barPetSprite.src = "/assets/gifs/fan_50.gif";
-            if (barSpeechText) barSpeechText.textContent = data.verdict || `🍷 万魔殿轮盘拍板：就选「${data.winner}」！`;
+            if (barPetSprite) barPetSprite.src = "/assets/gifs/pip_50.gif";
+            if (barSpeechText) barSpeechText.textContent = data.verdict || `🎰 S.P.E.C.I.A.L. 转盘拍板：就选「${data.winner}」！👍`;
             if (barDecVerdict) {
               barDecVerdict.textContent = `✨ 天命拍板：${data.winner}`;
               barDecVerdict.classList.remove("hidden");

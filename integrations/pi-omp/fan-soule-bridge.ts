@@ -1,12 +1,12 @@
-// Fan Soule (梵醺儿桌宠) unified bridge extension for BOTH `pi` and `omp` (oh-my-pi).
+// Pipi-Boy (避难所小子桌宠) unified bridge extension for BOTH `pi` and `omp` (oh-my-pi).
 // Symlink or copy into:
-//   ~/.pi/agent/extensions/fan-soule.ts
-//   ~/.omp/agent/extensions/fan-soule.ts
+//   ~/.pi/agent/extensions/pipi-boy.ts
+//   ~/.omp/agent/extensions/pipi-boy.ts
 // @ts-nocheck
 
 import path from "node:path";
 
-const PORT = process.env.FAN_SOULE_PORT || "19527";
+const PORT = process.env.PIPI_BOY_PORT || "19528";
 const ENDPOINT = `http://127.0.0.1:${PORT}/event`;
 
 function detectRuntime(): "omp" | "pi" {
